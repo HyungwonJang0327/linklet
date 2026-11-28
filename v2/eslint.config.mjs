@@ -21,12 +21,13 @@ const FEATURE_BOUNDARY_PATTERN = {
     "다른 기능은 '@/features/{이름}' (index.ts)로만 import한다. 같은 기능 안에서는 상대 경로를 쓴다.",
 }
 
-// CLAUDE.md 함정 6 예외의 울타리 — 시드(prisma/seed.mts, top-level 에서 실행·자체 PrismaClient)와 테스트 전용 TRUNCATE 헬퍼(server/test-db)는
-// 앱 코드가 import 하지 않는다. 시드는 어디서도, test-db 는 *.test.ts 에서만 (security-reviewer 2026-11-15 L-3).
+// CLAUDE.md 함정 6 예외의 울타리 — 시드(prisma/seed.mts·e2e/seed-e2e-users.mts, top-level 에서 실행·자체 PrismaClient)와
+// 테스트 전용 TRUNCATE 헬퍼(server/test-db)는 앱 코드가 import 하지 않는다. 시드는 어디서도, test-db 는 *.test.ts 에서만
+// (security-reviewer 2026-11-15 L-3, E2E 시드 추가 2026-11-28 Info 10).
 const SEED_IMPORT_PATTERN = {
-  group: ['**/prisma/seed', '**/prisma/seed.*'],
+  group: ['**/prisma/seed', '**/prisma/seed.*', '**/e2e/seed-e2e-users', '**/e2e/seed-e2e-users.*'],
   message:
-    'prisma/seed.mts 는 pnpm db:seed 가 실행하는 1회 스크립트다. 앱 코드에서 import 하지 않는다.',
+    'prisma/seed.mts·e2e/seed-e2e-users.mts 는 1회 실행 스크립트(db:seed·Playwright globalSetup)다. 앱 코드에서 import 하지 않는다.',
 }
 const TEST_DB_IMPORT_PATTERN = {
   group: [
