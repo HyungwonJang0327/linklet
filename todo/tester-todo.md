@@ -48,3 +48,14 @@ security-reviewer Phase 2 검토(2026-11-28) 후속 — 둘 다 **쓰기 E2E(Pha
 
 - [ ] `playwright.config.ts` E2E 서버 env 가 `.env.local` 의 외부 서비스 키를 덮지 않는다 — `next build`·`next start` 는 `.env.local` 을 스스로 읽으므로 개발자 env 에 `SENTRY_AUTH_TOKEN` 이 생기면 로컬 `pnpm test:e2e` 빌드가 소스맵을 Sentry 에 업로드하고 `NEXT_PUBLIC_GA_MEASUREMENT_ID`·`R2_*` 도 E2E 서버에 섞인다(11-23 DSN 건과 같은 유형). `E2E_SERVER_ENV` 에 외부 키 전부 `''` 명시(빈 문자열은 env 모듈이 undefined 로 바꿈) + "새 외부 키가 생기면 추가" 규칙을 testing T13 에 / 커밋: `test(config): E2E 서버 env 가 외부 서비스 키를 비운다`
 - [ ] `playwright.config.ts` `reuseExistingServer: !CI` — 3002 에 다른 서버(예: 실제 `.env.local` 로 띄운 `next start`, dev DB)가 떠 있으면 globalSetup 은 테스트 DB 를 시드하고 **테스트는 그 서버에 붙는다**(globalSetup 로컬 가드는 Playwright 프로세스 env 만 본다). `false` 로 고정 또는 재사용 전 모드 확인(`/ko/e2e/throw` 가 500 이면 E2E 모드) / 커밋: `test(config): E2E 는 자기가 띄운 서버만 쓴다`
+
+## Phase 3 — 링크 미리보기
+
+migrator 가 코드와 함께 단위 테스트를 쓴다(T3). tester 는 **정답지와 공격 케이스**를 맡는다. 네트워크를 쓰는 테스트는 없다 — fetch·DNS lookup 전부 주입.
+
+- [ ] F18 fixture 동등성 테스트 — `features/link-preview/server/parser/parser.fixtures.test.ts`: `__fixtures__/*.html` 전부를 읽어 첫 줄 `fixture-url` 로 `parseLinkPreview` 실행, `*.expected.json` 과 `JSON.parse(JSON.stringify(result))` 비교. fixture 가 늘면 자동 포함(파일 글롭). 정답 갱신은 `decisions/link-preview.md` 결정 번호를 커밋 메시지에 / 커밋: `test(link-preview): 파서 fixture 동등성 12쌍` / FEATURES: F18
+- [ ] F18 fixture 추가 — 결정 3 에서 고치는 결함마다 **결함을 드러내는 최소 fixture** 가 없으면 추가(예: `@graph` 는 있음, microdata `content` 는 `price-data-attribute` 가 있음, `원` 소실은 쇼핑몰 4종. 없는 것: 가격 범위 단독, 유럽식 콤마 + 통화 코드, `application/xhtml+xml`, 상대 URL 의 `<base href>`). `collect.mjs` 로 기존 파서 출력을 먼저 고정(기존 동작 기록) → 고친 뒤 정답 갱신 / 커밋: `test(link-preview): fixture 추가 — {이름}` / FEATURES: F18
+- [ ] F11 SSRF 공격 케이스 표 — `shared/lib/safe-fetch/*.test.ts` 에 migrator 단위와 별도 파일로 "우회 시도" 모음: 10진·16진·8진 IP(`2130706433`·`0x7f000001`·`0177.0.0.1`), IPv4-mapped IPv6(`[::ffff:127.0.0.1]`), IPv6 축약·대괄호 변형, `localhost.`·대문자, userinfo `@` 트릭(`http://public@127.0.0.1`), DNS 가 공개 IP + 사설 IP 둘을 돌려주는 경우, 리다이렉트 2hop 뒤 사설, `Location` 이 상대 경로·`//host`·`file:`·`ftp:`, 포트 `:22`·`:6379`, 메타데이터 `169.254.169.254`, 길이 상한 직전·직후, `Content-Length` 거짓(실제 본문이 더 큼), 느린 응답(타임아웃 경계). 전부 **차단**이 정답, 공개 URL 몇 개는 허용 / 커밋: `test(link-preview): safe-fetch 우회 시도 모음` / FEATURES: F11
+- [ ] F11·F18 E2E — 로그인(`signInAs`) 뒤 `POST /api/link-previews` 로 E2E 서버 자신의 공개 페이지(`http://localhost:3002/ko` — 로컬 호스트는 차단 대상이라 **E2E 에서만 허용할 방법이 결정 1 에 필요**: `LINKLET_E2E=1` 일 때 로컬 허용 vs E2E 는 API 통합 테스트로만) → 200 `{ data }`, 비로그인 401, 사설 URL 400 / 커밋: `test(link-preview): link-previews API E2E` / FEATURES: F11·F18 (결정에 따라 생략 가능)
+- [ ] F12 429 스키마 테스트 — 결정 4 결과에 따라: 코드 측 제한이 있으면 한도+1 요청에서 429 `{ error: { code: 'RATE_LIMITED' } }` + `Retry-After` / Better Auth DB 저장은 `/api/auth/*` 에 창 안 연속 요청 → 429 와 `rateLimit` 행 생성 통합 / 커밋: `test(link-preview): 요청 빈도 제한 429` / FEATURES: F12
+- [ ] Phase 3 커버리지 — `shared/lib/safe-fetch`·`features/link-preview` 는 T4 대상(80%). `pnpm test:coverage` 수치와 미달 파일 보고 (커밋 없음)
