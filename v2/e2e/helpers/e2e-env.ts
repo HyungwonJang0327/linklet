@@ -5,8 +5,11 @@
 // 전부 더미 — 시크릿 아님. 로컬 Docker 테스트 DB(127.0.0.1:5434 linklet_test)와 E2E 서버(localhost:3002)에서만 쓰인다.
 // 실제 사람·실제 주소 금지: 이메일은 예약 TLD `.test`, 이름은 가짜.
 
-/** E2E 서버(production 빌드)의 Better Auth 시크릿. 32자 이상(env 스키마 minLength) */
-export const E2E_BETTER_AUTH_SECRET = 'e2e-only-better-auth-secret-not-a-real-secret'
+// 확장자 명시 — e2e/seed-e2e-users.mts 가 이 모듈을 Node 프로세스(번들러 없음, ESM)로 직접 import 한다
+import { E2E_DUMMY_BETTER_AUTH_SECRET } from '../../src/shared/config/dummy-secrets.ts'
+
+/** E2E 서버(production 빌드)의 Better Auth 시크릿. 32자 이상(env 스키마 minLength). 값은 dummy-secrets.ts — 배포 운영에서는 env 가 거부한다 */
+export const E2E_BETTER_AUTH_SECRET = E2E_DUMMY_BETTER_AUTH_SECRET
 
 /** Better Auth 1.7.27 기본 세션 쿠키 이름 — baseURL 이 http(localhost) 라 `__Secure-` 접두사 없음(better-auth cookies/index.mjs createCookieGetter) */
 export const E2E_SESSION_COOKIE_NAME = 'better-auth.session_token'

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
+import { KNOWN_DUMMY_SECRETS } from './dummy-secrets'
+
 // FEATURES F01 — 필수 키 누락 시 부팅(모듈 로드) 실패, 출력에 값 없음.
 // 모듈이 로드 시 1회 파싱하므로 케이스마다 vi.resetModules() 후 동적 import 로 새로 로드한다.
 
@@ -219,6 +221,29 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
         LINKLET_E2E: '1',
       })
       expect((await loadEnv()).env.LINKLET_E2E).toBe('1')
+    })
+
+    it.each([...KNOWN_DUMMY_SECRETS])(
+      'production + 외부 호스트 + 공개 더미 시크릿 → 실패, 키 이름만 (security-reviewer 2026-11-28)',
+      async (dummy) => {
+        const token = randomUUID()
+        stubAll({ ...validValues(token), NODE_ENV: 'production', BETTER_AUTH_SECRET: dummy })
+
+        await expect(loadEnv()).rejects.toThrow(
+          'Invalid environment variables (server): BETTER_AUTH_SECRET',
+        )
+        expect(logLines(errorSpy).join('\n')).not.toContain(dummy)
+      },
+    )
+
+    it('production + http://localhost + 공개 더미 시크릿은 통과 (E2E 운영 빌드·CI 빌드)', async () => {
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_APP_URL: 'http://localhost:3002',
+        BETTER_AUTH_SECRET: [...KNOWN_DUMMY_SECRETS][0],
+      })
+      expect((await loadEnv()).env.NODE_ENV).toBe('production')
     })
 
     it('development 에서는 http 외부 호스트도 통과', async () => {

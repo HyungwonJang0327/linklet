@@ -2,6 +2,7 @@ import 'server-only'
 
 import * as z from 'zod/mini'
 
+import { KNOWN_DUMMY_SECRETS } from './dummy-secrets'
 import { emptyToUndefined, failInvalidEnv } from './env-failure'
 
 // 서버 환경변수 스키마 — CLAUDE.md §4-2 입력 검증, FEATURES F01, decisions/architecture.md(shared/config/env.ts)
@@ -100,6 +101,7 @@ function isDeployedProduction(data: { NODE_ENV: string; NEXT_PUBLIC_APP_URL: str
  * - NODE_ENV=production 이면 외부에 알리는 URL 은 https 여야 한다(security-reviewer 2026-11-12, F08) —
  *   Better Auth 는 baseURL 이 https 일 때만 Secure 쿠키를 쓰고, 공유 링크·이미지 URL 이 http 면 혼합 콘텐츠다
  * - 진짜 운영(비로컬 호스트)이면 E2E 전용 스위치 LINKLET_E2E 는 없어야 한다(security-reviewer 2026-11-28 Low 3)
+ * - 진짜 운영이면 BETTER_AUTH_SECRET 이 공개 리포의 더미 값(dummy-secrets.ts)이면 안 된다 — 서명 쿠키 위조 가능(Low 4)
  */
 const serverEnvSchemaWithRules = serverEnvSchema.check(
   z.refine((data) => data.NODE_ENV !== 'production' || isLocalOrHttps(data.NEXT_PUBLIC_APP_URL), {
@@ -114,6 +116,13 @@ const serverEnvSchemaWithRules = serverEnvSchema.check(
     path: ['LINKLET_E2E'],
     error: 'must not be set in deployed production',
   }),
+  z.refine(
+    (data) => !isDeployedProduction(data) || !KNOWN_DUMMY_SECRETS.has(data.BETTER_AUTH_SECRET),
+    {
+      path: ['BETTER_AUTH_SECRET'],
+      error: 'public dummy secret must not be used in deployed production',
+    },
+  ),
 )
 
 export type ServerEnv = Readonly<z.output<typeof serverEnvSchema>>
