@@ -41,3 +41,10 @@
 - [ ] 사전 테스트 "ko 는 기반 키만"(최상위 그룹 목록 고정)이 화면 키가 늘 때마다 수정 필요 — 기반 키 **포함** 여부만 검사하게 바꿀지(2026-11-19 migrator 발견) / 커밋: `test(i18n): 기반 키 포함 검사로 완화`
 - [ ] Phase 1 커버리지 점검 — T4 대상 80%
   - 완료 조건: 보고서 수치, 미달 파일 목록 (커밋 없음)
+
+## Phase 2
+
+security-reviewer Phase 2 검토(2026-11-28) 후속 — 둘 다 **쓰기 E2E(Phase 4 F13 이후)가 생기기 전**에 처리한다(사용자 결정 2026-11-28: 지금은 읽기 E2E 만이라 미룸).
+
+- [ ] `playwright.config.ts` E2E 서버 env 가 `.env.local` 의 외부 서비스 키를 덮지 않는다 — `next build`·`next start` 는 `.env.local` 을 스스로 읽으므로 개발자 env 에 `SENTRY_AUTH_TOKEN` 이 생기면 로컬 `pnpm test:e2e` 빌드가 소스맵을 Sentry 에 업로드하고 `NEXT_PUBLIC_GA_MEASUREMENT_ID`·`R2_*` 도 E2E 서버에 섞인다(11-23 DSN 건과 같은 유형). `E2E_SERVER_ENV` 에 외부 키 전부 `''` 명시(빈 문자열은 env 모듈이 undefined 로 바꿈) + "새 외부 키가 생기면 추가" 규칙을 testing T13 에 / 커밋: `test(config): E2E 서버 env 가 외부 서비스 키를 비운다`
+- [ ] `playwright.config.ts` `reuseExistingServer: !CI` — 3002 에 다른 서버(예: 실제 `.env.local` 로 띄운 `next start`, dev DB)가 떠 있으면 globalSetup 은 테스트 DB 를 시드하고 **테스트는 그 서버에 붙는다**(globalSetup 로컬 가드는 Playwright 프로세스 env 만 본다). `false` 로 고정 또는 재사용 전 모드 확인(`/ko/e2e/throw` 가 500 이면 E2E 모드) / 커밋: `test(config): E2E 는 자기가 띄운 서버만 쓴다`
