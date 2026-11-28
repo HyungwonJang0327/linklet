@@ -192,7 +192,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       expect((await loadEnv()).env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3002')
     })
 
-    it('production + https 는 통과, R2_PUBLIC_BASE_URL 이 http 면 실패', async () => {
+    it('production + https 는 통과, R2_PUBLIC_BASE_URL·NEXT_PUBLIC_SENTRY_DSN 이 http 면 실패', async () => {
       stubAll({ ...validValues(randomUUID()), NODE_ENV: 'production' })
       expect((await loadEnv()).env.NODE_ENV).toBe('production')
 
@@ -203,6 +203,14 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
         R2_PUBLIC_BASE_URL: 'http://cdn.example',
       })
       await expect(loadEnv()).rejects.toThrow('R2_PUBLIC_BASE_URL')
+
+      vi.resetModules()
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_SENTRY_DSN: 'http://public@sentry.example/1',
+      })
+      await expect(loadEnv()).rejects.toThrow('NEXT_PUBLIC_SENTRY_DSN')
     })
 
     it('production + 외부 호스트 + LINKLET_E2E=1 → 실패, 키 이름만 (security-reviewer 2026-11-28)', async () => {

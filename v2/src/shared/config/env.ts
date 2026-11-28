@@ -112,6 +112,14 @@ const serverEnvSchemaWithRules = serverEnvSchema.check(
     path: ['R2_PUBLIC_BASE_URL'],
     error: 'https required in production',
   }),
+  // Sentry DSN 은 실제로 항상 https 지만 외부 URL 규칙에서 빠져 있었다 — 일관성 (security-reviewer 2026-11-28 Info 11)
+  z.refine(
+    (data) => data.NODE_ENV !== 'production' || isLocalOrHttps(data.NEXT_PUBLIC_SENTRY_DSN),
+    {
+      path: ['NEXT_PUBLIC_SENTRY_DSN'],
+      error: 'https required in production',
+    },
+  ),
   z.refine((data) => !isDeployedProduction(data) || data.LINKLET_E2E === undefined, {
     path: ['LINKLET_E2E'],
     error: 'must not be set in deployed production',
