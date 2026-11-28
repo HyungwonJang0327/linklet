@@ -203,6 +203,24 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       await expect(loadEnv()).rejects.toThrow('R2_PUBLIC_BASE_URL')
     })
 
+    it('production + 외부 호스트 + LINKLET_E2E=1 → 실패, 키 이름만 (security-reviewer 2026-11-28)', async () => {
+      const token = randomUUID()
+      stubAll({ ...validValues(token), NODE_ENV: 'production', LINKLET_E2E: '1' })
+
+      await expect(loadEnv()).rejects.toThrow('Invalid environment variables (server): LINKLET_E2E')
+      expect(logLines(errorSpy).join('\n')).not.toContain(token)
+    })
+
+    it('production + http://localhost + LINKLET_E2E=1 은 통과 (E2E 운영 빌드)', async () => {
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_APP_URL: 'http://localhost:3002',
+        LINKLET_E2E: '1',
+      })
+      expect((await loadEnv()).env.LINKLET_E2E).toBe('1')
+    })
+
     it('development 에서는 http 외부 호스트도 통과', async () => {
       const token = randomUUID()
       stubAll({
