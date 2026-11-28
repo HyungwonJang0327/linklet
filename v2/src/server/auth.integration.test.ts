@@ -91,6 +91,23 @@ describe.skipIf(!reachable)('server/auth — 통합 (로컬 테스트 DB, 미기
     expect(session).toBeNull()
   })
 
+  it('impersonation 경로는 404 — 다른 admin 경로는 그대로 라우팅된다 (authorization P8)', async () => {
+    const { env } = await import('@/shared/config/env')
+    const post = (path: string) =>
+      auth.handler(
+        new Request(`${env.NEXT_PUBLIC_APP_URL}/api/auth${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: env.NEXT_PUBLIC_APP_URL },
+          body: '{}',
+        }),
+      )
+
+    expect((await post('/admin/impersonate-user')).status).toBe(404)
+    expect((await post('/admin/stop-impersonating')).status).toBe(404)
+    // 끈 것은 두 경로만 — 나머지 admin POST 경로는 라우팅돼 본문 검증(빈 body → 400)까지 간다
+    expect((await post('/admin/ban-user')).status).toBe(400)
+  })
+
   it('사용자를 지우면 세션·계정이 함께 지워진다 (FK Cascade)', async () => {
     const user = await createUser()
     const ctx = await auth.$context
