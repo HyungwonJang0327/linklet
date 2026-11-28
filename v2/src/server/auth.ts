@@ -24,6 +24,10 @@ import { logger } from './logger'
 //   - nextCookies 는 **마지막 플러그인** — Server Action 에서 Set-Cookie 를 Next 쿠키 API 로 옮긴다(better-auth Next.js 통합 문서)
 //   - 텔레메트리 끔. 로그는 server/logger 로만(색·포맷 없는 한 줄 JSON) — Better Auth 메시지는 영어 고정 문구라 개인정보가 없고 args 는 버린다
 //   - 요청 빈도 제한: 기본값(운영에서만 켜짐, 메모리 저장). DB 저장(`rateLimit.storage: 'database'`)과 rateLimit 테이블은 F12 에서
+//   - impersonation 끔(disabledPaths → 404): admin 플러그인이 기본 노출하는 `/admin/impersonate-user` 는 관리자에게 남의 세션을
+//     1시간 발급한다. 그 세션은 toRequester 가 그 사용자 본인으로 판정하므로 "관리자는 제재만"(authorization P3)이 라이브러리 기본값에
+//     우회된다 — 끈다(security-reviewer 2026-11-28 Medium 1, 사용자 결정 2026-11-28, authorization P8). HTTP 경로만 막히고
+//     서버 코드의 auth.api.impersonateUser 는 남지만 우리 코드는 호출하지 않는다
 //   - 시크릿·클라이언트 ID 는 검증된 env 에서만. 어디에도 출력하지 않는다
 
 const DAY_SECONDS = 60 * 60 * 24
@@ -48,6 +52,7 @@ export const auth = betterAuth({
     database: { generateId: false },
   },
   telemetry: { enabled: false },
+  disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating'],
   logger: {
     disableColors: true,
     level: 'warn',

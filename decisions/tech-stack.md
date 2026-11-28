@@ -45,8 +45,8 @@
   - `baseURL` 은 **`NEXT_PUBLIC_APP_URL` 하나** — `BETTER_AUTH_URL` 키 제거(env 스키마·.env.example). 두 URL 이 어긋나면 `redirect_uri_mismatch`. 기각: BETTER_AUTH_URL 별도 유지(origin 교차 검증 코드가 필요해진다)
   - Google `prompt: 'select_account'` — 기존 NextAuth v4 기본값(`consent`, 매번 동의 화면)에서 계정 선택만으로(FEATURES F08 처분 "개선"). 기각: 매번 동의 화면
   - `cookieCache` **끔** — 요청마다 DB 세션 조회. F32 "다른 기기 모두 로그아웃" 이 즉시 반영. 기각: 5분 캐시(로그아웃한 세션이 최대 5분 유효)
-  - 규약: `generateId: false`(db-migration M5) · admin 플러그인 포함(User.role 문자열·banned 등, F10·F33) · `nextCookies` 마지막 · 텔레메트리 끔 · Better Auth `logger` → `server/logger`(args 버림) · Prisma 어댑터는 `better-auth/adapters/prisma`(전이 의존, dependencies.md)
-  - security-reviewer 요구(2026-11-12) 반영: `BETTER_AUTH_SECRET` ≥32자, **production 이면 `NEXT_PUBLIC_APP_URL`·`R2_PUBLIC_BASE_URL` https 강제**(로컬 호스트 예외 — 운영 빌드 E2E·CI). origin 교차 검증은 URL 이 하나가 되어 불필요
+  - 규약: `generateId: false`(db-migration M5) · admin 플러그인 포함(User.role 문자열·banned 등, F10·F33) · `nextCookies` 마지막 · 텔레메트리 끔 · Better Auth `logger` → `server/logger`(args 버림) · Prisma 어댑터는 `better-auth/adapters/prisma`(전이 의존, dependencies.md) · `disabledPaths` 로 impersonation 2경로 404(authorization P8, 2026-11-28) · 서버 `getSession` 은 `disableRefresh`(authorization 확장 지점, 2026-11-28)
+  - security-reviewer 요구(2026-11-12) 반영: `BETTER_AUTH_SECRET` ≥32자, **production 이면 `NEXT_PUBLIC_APP_URL`·`R2_PUBLIC_BASE_URL`·`NEXT_PUBLIC_SENTRY_DSN` https 강제**(로컬 호스트 예외 — 운영 빌드 E2E·CI). origin 교차 검증은 URL 이 하나가 되어 불필요. 2026-11-28 추가: **배포 운영(production + 비로컬 `NEXT_PUBLIC_APP_URL`)이면 `LINKLET_E2E` 거부, `BETTER_AUTH_SECRET` 이 공개 리포의 더미 값(`shared/config/dummy-secrets.ts` — E2E·단위 테스트·CI 빌드가 공유)이면 거부**(security-reviewer 2026-11-28 Low 3·4)
   - 로그인 상태 표시(Topbar AuthMenu)는 **클라이언트 `useSession`** — 서버에서 읽으면 root layout 이 요청마다 동적 렌더가 되어 공개 화면까지 DB 조회가 붙는다. 서버 세션은 `features/auth` getSession(쿠키 없으면 DB 안 감, 실패는 비로그인 + unexpected 기록) — F09·F10 이 쓴다
   - 로그인 뒤 이동은 임시로 `/{locale}` — `/{locale}/wishlists` 는 F13 전까지 404 (migrator-todo 에 F13 때 변경 항목)
   - 요청 빈도 제한 DB 저장(`rateLimit.storage: 'database'`)·rateLimit 테이블은 F12

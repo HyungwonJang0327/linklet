@@ -68,13 +68,13 @@
 - [x] F10 권한 판정 계층 (2026-11-23 동등성 확인 — 판정표 단위 24건, `decisions/authorization.md`. 관리자 콘텐츠 제재 화면·API 는 F40 후보로 migrator-todo)
 - [x] F09 라우트 보호 (2026-11-23 이식 완료 — 구간 layout 서버 판정, 제자리 401·403, `authInterrupts`. 2026-11-25 동등성 확인 — 세션 주입 E2E 6건 `5e0bf53`)
 - [x] E2E 세션 주입 헬퍼 (2026-11-25, tester `fd93e39`~`c20bd32` — testing T13: E2E 서버를 통합 테스트 DB 에 연결, globalSetup 시드(user·admin), `signInAs` 서명 쿠키, F08·F09 E2E +9, CI e2e 잡 service container. 전제 `affa4e8` TLS 가드 로컬 예외)
-- [ ] security-reviewer 검토
+- [x] security-reviewer 검토 (2026-11-28 — Critical·High 없음, Medium 1·Low 5·Info 5. 반영 `d4a0330` impersonation 끔(authorization P8) · `5c36d2e` 배포 운영 `LINKLET_E2E` 거부 · `c73c207` 공개 더미 시크릿 거부 · `1311716` 서버 getSession disableRefresh · `b3606fd` ESLint 시드 패턴 · `c5e1509` DSN https. 이전 요구(11-12·11-15) 전부 반영 확인. tester 후속 2건은 tester-todo, F40 메모는 migrator-todo)
 
 ## Phase 3 — 링크 미리보기 (F11, F12, F18)
 
 - [ ] F11 `shared/lib/safe-fetch` (DNS→IP 검사, 리다이렉트 재검사, 크기·시간 제한)
 - [ ] F18 파서 이식 — Phase 0 fixture로 동등성
-- [ ] F12 요청 빈도 제한 (Vercel WAF는 첫 배포 때, 코드 측은 Better Auth 내장 + 429 스키마)
+- [ ] F12 요청 빈도 제한 (Vercel WAF는 첫 배포 때, 코드 측은 Better Auth 내장 + 429 스키마) — Better Auth 기본은 **메모리 저장**이라 Vercel 서버리스에서 사실상 무효(인스턴스별, AUDIT M4 유형). `rateLimit.storage: 'database'` + rateLimit 테이블 마이그레이션 필수 (security-reviewer 2026-11-28 Info 7)
 - [ ] `POST /api/link-previews` (로그인 필요)
 - [ ] security-reviewer 검토
 
@@ -98,6 +98,7 @@
 - [ ] F26 GA
 - [ ] 핵심 흐름 E2E(로그인 → 생성 → 아이템 추가 → 공유 열람) CI 통과 — 완료 기준 5
 - [ ] 첫 배포: Vercel 프리뷰(`v2/` 루트) + Neon v2 DB + WAF (사용자 작업 선행)
+  - 배포 뒤 수동 확인(security-reviewer 2026-11-28 미확인): 실제 `Set-Cookie` 가 `__Secure-better-auth.session_token; Secure; HttpOnly; SameSite=Lax` 인지, Better Auth rate limit 이 DB 저장으로 동작하는지
 - [ ] 수동: 카카오톡·슬랙 링크 미리보기 — 완료 기준 2
 
 ## Phase 6 — 꾸미기·설정 (F27–F32)

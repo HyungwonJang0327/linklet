@@ -2,6 +2,7 @@ import 'server-only'
 
 import * as z from 'zod/mini'
 
+import { KNOWN_DUMMY_SECRETS } from './dummy-secrets'
 import { emptyToUndefined, failInvalidEnv } from './env-failure'
 
 // 서버 환경변수 스키마 — CLAUDE.md §4-2 입력 검증, FEATURES F01, decisions/architecture.md(shared/config/env.ts)
@@ -72,23 +73,35 @@ const serverEnvSchema = z.object({
   // F26 공유 페이지 GA — 운영에서만 설정하므로 계속 optional 일 수 있다
   NEXT_PUBLIC_GA_MEASUREMENT_ID: z.optional(nonEmpty),
 
-  // E2E 전용 (F06, error-handling E4) — '1' 이면 app/[locale]/__e2e/throw 가 일부러 렌더 에러를 던진다.
-  // playwright.config.ts 의 webServer 만 켠다. CI 빌드·Vercel 에는 없다 → 운영에서는 그 라우트가 404. 값은 '1' 만 허용
+  // E2E 전용 (F06, error-handling E4) — '1' 이면 app/[locale]/e2e/throw 가 일부러 렌더 에러를 던지고 e2e/protected·admin/e2e/probe 가 열린다.
+  // playwright.config.ts 의 webServer 만 켠다. CI 빌드·Vercel 에는 없다 → 운영에서는 그 라우트가 404. 값은 '1' 만 허용.
+  // 운영(production + 비로컬 호스트)에 들어가면 부팅 실패 — 아래 규칙(비로그인 공개 500 생성기가 Sentry 예산을 태운다, security-reviewer 2026-11-28)
   LINKLET_E2E: z.optional(z.literal('1')),
 } satisfies Record<ServerEnvKey, z.ZodMiniType>)
 
-/** 로컬 호스트 — 운영 빌드를 로컬에서 띄우는 E2E(playwright.config.ts, http://localhost:3002)·CI 빌드는 https 강제에서 뺀다 */
+/** 로컬 호스트 — 운영 빌드를 로컬에서 띄우는 E2E(playwright.config.ts, http://localhost:3002)·CI 빌드는 운영 규칙에서 뺀다 */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function isLocalHost(url: string): boolean {
+  return LOCAL_HOSTS.has(new URL(url).hostname)
+}
 
 function isLocalOrHttps(value: string | undefined): boolean {
   if (value === undefined) return true
-  const url = new URL(value)
-  return url.protocol === 'https:' || LOCAL_HOSTS.has(url.hostname)
+  return new URL(value).protocol === 'https:' || isLocalHost(value)
+}
+
+/** 진짜 운영 — NODE_ENV=production 이고 앱 URL 이 로컬 호스트가 아니다. 로컬 운영 빌드(E2E·CI 빌드)는 false */
+function isDeployedProduction(data: { NODE_ENV: string; NEXT_PUBLIC_APP_URL: string }): boolean {
+  return data.NODE_ENV === 'production' && !isLocalHost(data.NEXT_PUBLIC_APP_URL)
 }
 
 /**
- * 운영(NODE_ENV=production)이면 외부에 알리는 URL 은 https 여야 한다(security-reviewer 2026-11-12, F08) —
- * Better Auth 는 baseURL 이 https 일 때만 Secure 쿠키를 쓰고, 공유 링크·이미지 URL 이 http 면 혼합 콘텐츠다. 로컬 호스트는 예외
+ * 운영 규칙 — 로컬 호스트는 예외
+ * - NODE_ENV=production 이면 외부에 알리는 URL 은 https 여야 한다(security-reviewer 2026-11-12, F08) —
+ *   Better Auth 는 baseURL 이 https 일 때만 Secure 쿠키를 쓰고, 공유 링크·이미지 URL 이 http 면 혼합 콘텐츠다
+ * - 진짜 운영(비로컬 호스트)이면 E2E 전용 스위치 LINKLET_E2E 는 없어야 한다(security-reviewer 2026-11-28 Low 3)
+ * - 진짜 운영이면 BETTER_AUTH_SECRET 이 공개 리포의 더미 값(dummy-secrets.ts)이면 안 된다 — 서명 쿠키 위조 가능(Low 4)
  */
 const serverEnvSchemaWithRules = serverEnvSchema.check(
   z.refine((data) => data.NODE_ENV !== 'production' || isLocalOrHttps(data.NEXT_PUBLIC_APP_URL), {
@@ -99,6 +112,25 @@ const serverEnvSchemaWithRules = serverEnvSchema.check(
     path: ['R2_PUBLIC_BASE_URL'],
     error: 'https required in production',
   }),
+  // Sentry DSN 은 실제로 항상 https 지만 외부 URL 규칙에서 빠져 있었다 — 일관성 (security-reviewer 2026-11-28 Info 11)
+  z.refine(
+    (data) => data.NODE_ENV !== 'production' || isLocalOrHttps(data.NEXT_PUBLIC_SENTRY_DSN),
+    {
+      path: ['NEXT_PUBLIC_SENTRY_DSN'],
+      error: 'https required in production',
+    },
+  ),
+  z.refine((data) => !isDeployedProduction(data) || data.LINKLET_E2E === undefined, {
+    path: ['LINKLET_E2E'],
+    error: 'must not be set in deployed production',
+  }),
+  z.refine(
+    (data) => !isDeployedProduction(data) || !KNOWN_DUMMY_SECRETS.has(data.BETTER_AUTH_SECRET),
+    {
+      path: ['BETTER_AUTH_SECRET'],
+      error: 'public dummy secret must not be used in deployed production',
+    },
+  ),
 )
 
 export type ServerEnv = Readonly<z.output<typeof serverEnvSchema>>

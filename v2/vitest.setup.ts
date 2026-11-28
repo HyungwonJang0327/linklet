@@ -1,5 +1,6 @@
 import { assertLocalDatabaseUrl } from './prisma/lib/local-db.mts'
 import { testDatabaseUrl } from './prisma/lib/test-db-url.mts'
+import { TEST_DUMMY_BETTER_AUTH_SECRET } from './src/shared/config/dummy-secrets'
 
 // Vitest 공통 setup — 모든 테스트 파일 앞에서 1회 실행 (vitest.config.mts setupFiles)
 // 통합 테스트 DB 는 별도 키 없이 `DATABASE_URL`·`DATABASE_URL_UNPOOLED` 를 로컬 테스트 DB 로 덮는다 (decisions/testing.md T10, 사용자 결정 2026-11-14).
@@ -26,8 +27,8 @@ Object.assign(process.env, {
   DATABASE_URL_UNPOOLED: testDbUrl,
   // env 스키마의 필수 키 — 테스트는 자기 호출을 하지 않으므로 더미 http URL
   NEXT_PUBLIC_APP_URL: 'http://linklet.test',
-  // 인증 필수 키(F08) — 더미. 테스트는 Google 에 가지 않는다(signIn.social 미호출). 시크릿 아님
-  BETTER_AUTH_SECRET: 'test-only-better-auth-secret-not-a-real-secret',
+  // 인증 필수 키(F08) — 더미. 테스트는 Google 에 가지 않는다(signIn.social 미호출). 시크릿 아님(값은 src/shared/config/dummy-secrets.ts)
+  BETTER_AUTH_SECRET: TEST_DUMMY_BETTER_AUTH_SECRET,
   GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.example',
   GOOGLE_CLIENT_SECRET: 'test-only-google-client-secret',
 })

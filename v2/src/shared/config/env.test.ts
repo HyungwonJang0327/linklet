@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
+import { KNOWN_DUMMY_SECRETS } from './dummy-secrets'
+
 // FEATURES F01 — 필수 키 누락 시 부팅(모듈 로드) 실패, 출력에 값 없음.
 // 모듈이 로드 시 1회 파싱하므로 케이스마다 vi.resetModules() 후 동적 import 로 새로 로드한다.
 
@@ -190,7 +192,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       expect((await loadEnv()).env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3002')
     })
 
-    it('production + https 는 통과, R2_PUBLIC_BASE_URL 이 http 면 실패', async () => {
+    it('production + https 는 통과, R2_PUBLIC_BASE_URL·NEXT_PUBLIC_SENTRY_DSN 이 http 면 실패', async () => {
       stubAll({ ...validValues(randomUUID()), NODE_ENV: 'production' })
       expect((await loadEnv()).env.NODE_ENV).toBe('production')
 
@@ -201,6 +203,55 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
         R2_PUBLIC_BASE_URL: 'http://cdn.example',
       })
       await expect(loadEnv()).rejects.toThrow('R2_PUBLIC_BASE_URL')
+
+      vi.resetModules()
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_SENTRY_DSN: 'http://public@sentry.example/1',
+      })
+      await expect(loadEnv()).rejects.toThrow('NEXT_PUBLIC_SENTRY_DSN')
+    })
+
+    it('production + 외부 호스트 + LINKLET_E2E=1 → 실패, 키 이름만 (security-reviewer 2026-11-28)', async () => {
+      const token = randomUUID()
+      stubAll({ ...validValues(token), NODE_ENV: 'production', LINKLET_E2E: '1' })
+
+      await expect(loadEnv()).rejects.toThrow('Invalid environment variables (server): LINKLET_E2E')
+      expect(logLines(errorSpy).join('\n')).not.toContain(token)
+    })
+
+    it('production + http://localhost + LINKLET_E2E=1 은 통과 (E2E 운영 빌드)', async () => {
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_APP_URL: 'http://localhost:3002',
+        LINKLET_E2E: '1',
+      })
+      expect((await loadEnv()).env.LINKLET_E2E).toBe('1')
+    })
+
+    it.each([...KNOWN_DUMMY_SECRETS])(
+      'production + 외부 호스트 + 공개 더미 시크릿 → 실패, 키 이름만 (security-reviewer 2026-11-28)',
+      async (dummy) => {
+        const token = randomUUID()
+        stubAll({ ...validValues(token), NODE_ENV: 'production', BETTER_AUTH_SECRET: dummy })
+
+        await expect(loadEnv()).rejects.toThrow(
+          'Invalid environment variables (server): BETTER_AUTH_SECRET',
+        )
+        expect(logLines(errorSpy).join('\n')).not.toContain(dummy)
+      },
+    )
+
+    it('production + http://localhost + 공개 더미 시크릿은 통과 (E2E 운영 빌드·CI 빌드)', async () => {
+      stubAll({
+        ...validValues(randomUUID()),
+        NODE_ENV: 'production',
+        NEXT_PUBLIC_APP_URL: 'http://localhost:3002',
+        BETTER_AUTH_SECRET: [...KNOWN_DUMMY_SECRETS][0],
+      })
+      expect((await loadEnv()).env.NODE_ENV).toBe('production')
     })
 
     it('development 에서는 http 외부 호스트도 통과', async () => {

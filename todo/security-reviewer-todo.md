@@ -15,3 +15,13 @@
   - 완료 조건: 지적 목록 반환 (커밋 없음)
 - [ ] F02 시드 환경 가드 — 원격·운영 DB 접속 시 즉시 종료 (H12)
   - 완료 조건: 지적 목록 반환 (커밋 없음)
+
+## Phase 2
+
+- [x] F08·F09·F10 인증·권한·세션 + TLS 가드 로컬 예외(testing T13) + E2E 세션 주입 인프라 (2026-11-28 — Critical·High 없음, Medium 1(impersonation 기본 노출 → P8 끔)·Low 5·Info 5, 이전 요구 11-12·11-15 전부 반영 확인. 쿠키 속성·cookieCache·로그아웃 세션 삭제·CSRF origin 검사·role 상승 경로·판정표·layout 우회 라우트·TLS 로컬 예외 변형 23종·더미 시크릿 운영 유입 경로·로그 PII 확인. 미확인: 운영 Set-Cookie 실측, 서버리스 rate limit 실측 — mvp-todo 첫 배포 항목)
+  - 완료 조건: 지적 목록 반환 (커밋 없음)
+
+## Phase 3
+
+- [ ] F11 safe-fetch · F18 파서 · F12 요청 빈도 제한 · `POST /api/link-previews` — SSRF(DNS→IP·리다이렉트 재검사·크기·시간·og:image), 요청 빈도 제한 DB 저장 (mvp-todo Phase 3 마지막 항목)
+  - 완료 조건: 지적 목록 반환 (커밋 없음)
