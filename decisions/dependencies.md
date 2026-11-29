@@ -31,8 +31,9 @@
 | @sentry/nextjs 11.16.0 | 에러 모니터링(F06, error-handling E5). Error Monitoring 만 — 트레이싱·리플레이·피드백 통합 없음, `bundleSizeOptimizations` 로 트레이싱·리플레이·debug 문 트리 셰이킹(Turbopack 에서 적용 확인: 클라이언트 청크에 pageload·idleTimeout 문자열 없음). 빌드 플러그인은 `next.config.ts` 의 `withSentryConfig`(telemetry 끔, 소스맵 업로드는 `SENTRY_AUTH_TOKEN` 있을 때만). 전이 의존: @sentry/core·browser·node·react·opentelemetry·vercel-edge + OpenTelemetry 계측 패키지들 | tech-stack, error-handling E5 | **+64 KB gzip** (정적 청크 합 185→249 KB, 2026-11-23 더미 env 빌드 측정) — 공유 페이지 포함 모든 페이지에 실린다. 에러 전용 SDK 로는 이 크기가 바닥(Sentry 공식 errors-only ~25 KB + Next 래퍼·React 통합). 더 줄이려면 지연 로드(초기 에러 유실)뿐 — 기각 | MIT | 2026-11-23 |
 | better-auth 1.7.27 | 인증(F08~F10·F32·F33, tech-stack) — Google 로그인·DB 세션·admin 플러그인. Prisma 어댑터는 `better-auth/adapters/prisma` 로 import(`@better-auth/prisma-adapter` 1.7.27 은 better-auth 의 **직접 의존**이라 별도 설치 없음 — `pnpm view better-auth dependencies` 2026-11-23). 텔레메트리는 설정으로 끈다. 전이 의존: @better-auth/core·utils·telemetry·{prisma,kysely,drizzle,mongo,memory}-adapter, better-call, kysely, jose, @noble/hashes·ciphers, @better-fetch/fetch, nanostores, defu, zod ^4(classic — 서버 번들에만. 클라이언트는 `better-auth/react` 만 import, zod/mini 규칙은 앱 코드에만 적용) | tech-stack, F08 | **+14.5 KB gzip** — `better-auth/react`(createAuthClient·useSession·signIn.social·signOut) 청크 13.4 KB, 정적 청크 합 249→264 KB(2026-11-23 더미 env 빌드 측정). 기존 앱 next-auth/react 와 같은 역할 | MIT | 2026-11-23 |
 | undici 7.x (`seven` 태그, 결정 시점 7.30.2) | safe-fetch 의 **접속 IP 고정**(`Agent({ connect: { lookup } })` — 검사한 주소로만 붙어 DNS 재바인딩을 막는다)·`connectTimeout`·자체 `fetch`(link-preview S3·S4·S6). Node 24 내장 undici(7.29.1) 는 `node:undici` 로 import 할 수 없어 패키지가 필요. `latest` 는 8.14.0 이지만 **Node 내장과 같은 메이저 7** 로 고정(fetch·Agent 상호 운용 위험 회피, Node 가 내장을 올리면 함께 올린다). 7.x 는 유지보수 중(7.30.2 2026-11-27 갱신), `engines >=22.19.0`, 의존성 없음 — 레지스트리 확인 2026-11-29 | link-preview S3 | ✗ (`shared/lib/safe-fetch` server-only) | MIT | 결정 2026-11-29, 설치는 F11 fetch 본체 |
+| cheerio ^1.2.0 | URL 메타데이터 파서(F18) — 기존 파서(1.1.2)와 같은 라이브러리·기본 진입점(parse5) 으로 셀렉터 40여 개를 그대로 이식, fixture 12쌍 동등성. DOM 질의만 쓰고 `fromURL`·`loadBuffer`·`stringStream` 은 금지(네트워크·인코딩은 safe-fetch). `@types/cheerio` 불필요(자체 타입). 전이 의존 11개(parse5·htmlparser2·domhandler·domutils·dom-serializer·cheerio-select·encoding-sniffer·whatwg-mimetype·parse5-*·undici ^7.19 — safe-fetch 의 undici 7 과 같은 메이저) — 레지스트리 확인 2026-11-29 | link-preview H1~H4 | ✗ (`features/link-preview/server/parser` server-only) | MIT | 결정 2026-11-29, 설치는 F18 파서 이식 |
 
-설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), cheerio(F18 — 안건 2 에서 확정), @dnd-kit/*(F22), undici 7(F11)
+설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), cheerio ^1.2.0(F18), @dnd-kit/*(F22), undici 7(F11)
 
 로컬 도구(패키지 아님): gitleaks 8.30.1 (brew) — pre-commit 훅. CI는 gitleaks/gitleaks-action@v3 (개인 계정 리포는 라이선스 불필요).
 
@@ -61,3 +62,4 @@
 - 2026-09-27 최초 결정 (사용자: 추천대로)
 - 2026-11-14 prisma·@prisma/client·@prisma/adapter-pg 7.10.0 추가 (F02). 어댑터는 neon → pg (tech-stack 변경 참조)
 - 2026-11-29 undici 7.x 결정 (link-preview 안건 1 S3, 설치는 F11)
+- 2026-11-29 cheerio ^1.2.0 결정 (link-preview 안건 2, 설치는 F18)
