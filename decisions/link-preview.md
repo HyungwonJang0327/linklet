@@ -72,3 +72,51 @@
 ### 갱신 이력
 
 - 2026-11-29 안건 1 최초 결정
+
+## 안건 2 — HTML 파서 라이브러리 (F18)
+
+### 결정
+
+| # | 항목 | 결정 |
+|---|---|---|
+| H1 | 라이브러리 | **cheerio 1.2.0** (`^1.2.0`, lockfile 고정). 기존 파서(cheerio 1.1.2)와 같은 라이브러리·같은 API(`load`·`$()`·`.attr`·`.first`·`.text`·`.each`)로 셀렉터 40여 개를 그대로 이식한다 |
+| H2 | 진입점 | 기본 진입점 `cheerio`(**parse5** 파서). `cheerio/slim`(htmlparser2 만) 은 쓰지 않는다 — 깨진 HTML 에서 두 파서의 트리가 달라 기존과 다른 결과가 날 수 있다. fixture 12쌍은 parse5 트리로 받은 정답 |
+| H3 | 사용 범위 | DOM 질의만. **`fromURL`·`loadBuffer`·`stringStream`·`decodeStream` 금지** — 네트워크·인코딩 복호화는 safe-fetch(S3·S7)가 맡고 파서는 문자열만 받는다(함정 2 "외부 URL 직접 fetch" 재발 방지). 리뷰 체크 항목(ESLint 로 named import 단위 금지는 어색해 두지 않는다) |
+| H4 | 타입·배치 | `@types/cheerio` 설치 안 함(1.x 자체 타입). import 는 `features/link-preview/server/parser/` 안에서만 — 서버 전용, 클라이언트 번들 무관 |
+
+### 확인한 사실 (2026-11-29)
+
+① cheerio `latest` 1.2.0 — 2026-01-23 릴리스, MIT, `engines node >=20.18.1`. 1.1.2 → 1.2.0 변경: `.val()` 버튼 값·`.find()` 의 `:scope`·`isHtml` 런타임 검증 3건 — 우리 사용 API 와 무관. https://github.com/cheeriojs/cheerio/releases/tag/v1.2.0
+② 기본 진입점은 parse5, `cheerio/slim` 은 htmlparser2 만 — 패키지 `exports`(`.`·`./slim`·`./utils`)와 `dist/esm/slim.js`("Alternative entry point … always uses htmlparser2") 확인. README: "wraps around parse5 for parsing HTML and can optionally use the forgiving htmlparser2". https://github.com/cheeriojs/cheerio#readme
+③ 전이 의존 11개: parse5 ^7.3 · parse5-htmlparser2-tree-adapter · parse5-parser-stream · htmlparser2 ^10.1 · domhandler · domutils · dom-serializer · cheerio-select · encoding-sniffer · whatwg-mimetype · **undici ^7.19**(`fromURL` 용 — 안건 1 S3 의 undici 7 과 같은 메이저라 중복 설치 없음). `pnpm view cheerio@1.2.0 dependencies`
+④ 대안 레지스트리 사실(`pnpm view`, 2026-11-29): htmlparser2 12.0.0(MIT, 관대한 비표준 파서, 셀렉터 없음) · node-html-parser 9.0.7(MIT, 비표준 트리·독자 `text`) · linkedom 0.18.15(ISC, **0.x** — 정식 버전 아님) · parse5 8.1.1(MIT, 표준 파서, 셀렉터 없음)
+⑤ 기존 파서의 cheerio 사용: `load(html)` 1회, `$(selector)` 40여 개(속성·클래스·후손 셀렉터만, 가상 셀렉터 없음), `.attr` 27회·`.first` 20회·`.text` 11회 — `lib/services/url-metadata.ts` grep
+
+### 이유
+
+- F18 은 "유지" 처분(FEATURES)이고 동등성 확인 방법이 "fixture 세트에 대해 기존 구현과 같은 결과" 다. 파서 라이브러리를 바꾸면 트리·텍스트 추출 차이가 결함(안건 3)과 뒤섞여 "같은 결과" 판정이 흐려진다
+- 쇼핑몰 HTML 은 자주 깨져 있다. parse5 는 브라우저와 같은 복구 규칙이라 기존과 같은 트리를 받고, fixture 밖 사이트에서도 기존 추출률을 기대할 수 있다
+- 네트워크·인코딩을 파서에 주지 않으면 외부 요청 경로가 safe-fetch 하나로 남는다
+
+### 기각된 대안
+
+- htmlparser2 + css-select 직접 — 의존 수는 줄지만 트리가 달라 결함과 무관한 차이 발생, 셀렉터 래핑 코드를 새로 짠다
+- node-html-parser — 빠르지만 비표준 트리·`text` 처리가 달라 fixture 재측정 필요
+- linkedom — DOM 표준 API 는 매력이지만 0.x(의존성 기준 2 미달)
+- parse5 직접 — 셀렉터가 없어 탐색 40여 개를 손으로 짜는 비용
+- `cheerio/slim` — 메모리 이점은 있으나 파서가 바뀜(H2)
+- `@types/cheerio` — 1.x 가 타입을 포함(기존 앱의 불필요 패키지)
+- 정확 고정 `1.2.0` — prisma 처럼 사유(RC 태그)가 없다. 다른 패키지와 같은 캐럿 규칙
+
+### 확장 지점
+
+- 파서를 바꿔야 하면(예: 메모리) fixture 12쌍 + 안건 3 갱신 정답으로 재측정한 뒤 H1·H2 를 갱신한다. 파서 모듈은 `parseLinkPreview(html, url)` 순수 함수 뒤에 숨어 있어 호출자 변경 없음
+- cheerio 2.x 가 나오면 릴리스 노트에서 `load`·`attr`·`text` 변경을 확인하고 fixture 테스트로 검증
+
+### 결정일
+
+2026-11-29 (사용자: 전부 1)
+
+### 갱신 이력
+
+- 2026-11-29 안건 2 최초 결정
