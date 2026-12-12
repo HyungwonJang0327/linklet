@@ -30,6 +30,11 @@ export type LogFields = {
   status?: number
   /** 에러 코드 문자열 (Prisma `P2002`, pg `23505`, Node `ECONNREFUSED`) */
   code?: string
+  /**
+   * 외부 요청 대상의 호스트명만(`shop.example.com`) — 경로·쿼리·포트·userinfo 는 넣지 않는다.
+   * **사용자 식별자와 같은 줄에 넣지 않는다**: 묶이면 "누가 어느 사이트를 봤는지" 기록이 된다(decisions/link-preview.md L1)
+   */
+  host?: string
   errorName?: string
   message?: string
   durationMs?: number
@@ -48,6 +53,7 @@ export const LOG_ALLOWED_KEYS = [
   'method',
   'status',
   'code',
+  'host',
   'errorName',
   'message',
   'durationMs',
@@ -132,6 +138,11 @@ export function formatLogLine(fields: LogFields): string {
         case 'route':
           if (typeof value === 'string') out.route = redact(stripQuery(value)).slice(0, ROUTE_MAX)
           break
+        case 'host': {
+          const host = pickHost(value)
+          if (host !== undefined) out.host = host
+          break
+        }
         case 'message':
           if (typeof value === 'string') out.message = normalizeMessage(value)
           break
@@ -159,6 +170,19 @@ export function formatLogLine(fields: LogFields): string {
 }
 
 // ---- 내부 ----
+
+/** DNS 이름 최대 길이 */
+const HOST_MAX = 253
+
+/**
+ * 호스트명 모양일 때만 남긴다 — 영숫자·`.`·`-`·`_` 와 IPv6 표기(`[`·`]`·`:`). 소문자로.
+ * 경로·쿼리·공백·`@` 가 섞였으면(URL 전체를 잘못 넘긴 경우) 통째로 버린다. 마스킹 규칙도 그대로 거친다.
+ */
+function pickHost(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length === 0 || value.length > HOST_MAX) return undefined
+  if (!/^[A-Za-z0-9._\-[\]:]+$/.test(value)) return undefined
+  return redact(value.toLowerCase())
+}
 
 function isLogLevel(value: unknown): value is LogLevel {
   return typeof value === 'string' && (LOG_LEVELS as readonly string[]).includes(value)
