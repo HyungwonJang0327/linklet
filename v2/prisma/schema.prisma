@@ -165,6 +165,18 @@ model RateLimit {
   @@map("rate_limits")
 }
 
+/// 우리 코드의 요청 빈도 제한 카운터 — FEATURES F12, decisions/link-preview.md R1·R3. 키마다 한 행이 제자리에서 갱신된다(정리 작업 없음).
+/// 고정 창: windowStart 부터 규칙의 창 길이 동안 count 회. server/rate-limiter 가 `INSERT … ON CONFLICT … RETURNING` 한 문장으로 센다.
+/// key 는 `{용도}:{내부 사용자 ID}`(예: `link-preview:…`) — IP·이메일을 넣지 않는다. Better Auth 의 rate_limits 와 공유하지 않는다
+model RequestRateLimit {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique
+  windowStart DateTime @db.Timestamptz(3)
+  count       Int
+
+  @@map("request_rate_limits")
+}
+
 /// 위시리스트 — FEATURES F13~F16. 소유자 필수(기존 nullable·SetNull 폐기), shareId 는 PK 와 별도의 추측 불가 공유 ID(api-response R8·M5, 경로 접두사 없음 — CLAUDE.md 함정 1)
 model Wishlist {
   id          String            @id @default(uuid(7)) @db.Uuid
