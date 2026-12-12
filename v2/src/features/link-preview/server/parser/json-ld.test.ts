@@ -87,3 +87,38 @@ describe('extractPriceFromJsonLd — @graph (P4)', () => {
     expect(extractPriceFromJsonLd(input)).toBeUndefined()
   })
 })
+
+describe('extractPriceFromJsonLd — 가격 범위는 최저가 (P3)', () => {
+  const aggregate = (fields: Record<string, unknown>) => ({ '@type': 'AggregateOffer', ...fields })
+
+  it('Product.offers 가 AggregateOffer 면 lowPrice', () => {
+    const jsonLd = product(
+      aggregate({ lowPrice: '45000', highPrice: '52000', priceCurrency: 'KRW' }),
+    )
+    expect(extractPriceFromJsonLd(jsonLd)).toBe('KRW 45000')
+  })
+
+  it('숫자 lowPrice · 통화 없음', () => {
+    expect(extractPriceFromJsonLd(product(aggregate({ lowPrice: 19.9, highPrice: 29.9 })))).toBe(
+      '19.9',
+    )
+  })
+
+  it('루트가 AggregateOffer', () => {
+    expect(extractPriceFromJsonLd(aggregate({ lowPrice: 10, priceCurrency: 'USD' }))).toBe('USD 10')
+  })
+
+  it('@graph 안의 AggregateOffer', () => {
+    const jsonLd = { '@graph': [product(aggregate({ lowPrice: '5.00', priceCurrency: 'EUR' }))] }
+    expect(extractPriceFromJsonLd(jsonLd)).toBe('EUR 5.00')
+  })
+
+  it('price 와 lowPrice 가 같이 있으면 price', () => {
+    const jsonLd = product({ '@type': 'Offer', price: '100', lowPrice: '80', priceCurrency: 'KRW' })
+    expect(extractPriceFromJsonLd(jsonLd)).toBe('KRW 100')
+  })
+
+  it('highPrice 만 있으면 가격으로 쓰지 않는다', () => {
+    expect(extractPriceFromJsonLd(product(aggregate({ highPrice: '52000' })))).toBeUndefined()
+  })
+})

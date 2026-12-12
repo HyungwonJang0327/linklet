@@ -15,8 +15,19 @@ function read(value: unknown, key: string): unknown {
 }
 
 /**
- * 루트 배열, `@graph` 배열(decisions/link-preview.md P4), `Product.offers`(배열이면 첫 원소), `Offer` 를 본다.
- * `AggregateOffer` 는 보지 않는다(결함 3 — P3 에서 고친다).
+ * Offer·AggregateOffer 한 개에서 `통화 가격` 문자열을 만든다.
+ * 가격 범위(`AggregateOffer` 의 `lowPrice`~`highPrice`)는 **최저가**를 쓴다(decisions/link-preview.md P3).
+ * `price` 가 있으면 그것이 우선이다.
+ */
+function priceOfOffer(offer: unknown): string | undefined {
+  const price = read(offer, 'price') || read(offer, 'lowPrice')
+  if (!price) return undefined
+  const currency = read(offer, 'priceCurrency')
+  return currency ? `${String(currency)} ${String(price)}` : String(price)
+}
+
+/**
+ * 루트 배열, `@graph` 배열(P4), `Product.offers`(배열이면 첫 원소), 루트의 `Offer`·`AggregateOffer` 를 본다.
  */
 export function extractPriceFromJsonLd(jsonLd: unknown): string | undefined {
   if (!jsonLd) return undefined
@@ -41,18 +52,11 @@ export function extractPriceFromJsonLd(jsonLd: unknown): string | undefined {
   if (type === 'Product' && read(jsonLd, 'offers')) {
     const rawOffers = read(jsonLd, 'offers')
     const offers: unknown = Array.isArray(rawOffers) ? rawOffers[0] : rawOffers
-    const price = read(offers, 'price')
-    const currency = read(offers, 'priceCurrency')
-    if (price && currency) return `${String(currency)} ${String(price)}`
-    if (price) return String(price)
+    const price = priceOfOffer(offers)
+    if (price) return price
   }
 
-  if (type === 'Offer') {
-    const price = read(jsonLd, 'price')
-    const currency = read(jsonLd, 'priceCurrency')
-    if (price && currency) return `${String(currency)} ${String(price)}`
-    if (price) return String(price)
-  }
+  if (type === 'Offer' || type === 'AggregateOffer') return priceOfOffer(jsonLd)
 
   return undefined
 }

@@ -92,3 +92,15 @@ describe('parseLinkPreview — microdata content 속성 (P5)', () => {
     expect(result.price).toBeUndefined()
   })
 })
+
+describe('parseLinkPreview — 가격 범위는 첫 값 (P3)', () => {
+  const body = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
+
+  it.each([
+    ['물결', '₩45,000 ~ ₩52,000', '₩45,000'],
+    ['하이픈', '$19.99 - $29.99', '$19.99'],
+    ['부터', '12,000원부터', '12,000'],
+  ])('본문 텍스트 범위 — %s', (_name, text, expected) => {
+    expect(parseLinkPreview(body(`<div class="price">${text}</div>`), URL).price).toBe(expected)
+  })
+})
