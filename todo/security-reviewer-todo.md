@@ -23,8 +23,22 @@
 
 ## Phase 3
 
-- [ ] F11 safe-fetch · F18 파서 · F12 요청 빈도 제한 · `POST /api/link-previews` — SSRF(DNS→IP·리다이렉트 재검사·크기·시간·og:image), 요청 빈도 제한 DB 저장 (mvp-todo Phase 3 마지막 항목)
+- [x] (2026-12-12 검토 완료 — Critical 0 · High 1 · Medium 3 · Low 6. SSRF 흐름·S10·SQL·CSRF·로그·시크릿은 문제 없음. 조치는 아래 "Phase 3 검토 지적" 에서 사용자 결정) F11 safe-fetch · F18 파서 · F12 요청 빈도 제한 · `POST /api/link-previews` — SSRF(DNS→IP·리다이렉트 재검사·크기·시간·og:image), 요청 빈도 제한 DB 저장 (mvp-todo Phase 3 마지막 항목)
   - 완료 조건: 지적 목록 반환 (커밋 없음)
   - 검토 때 판단할 것(2026-12-12 F11 IP 정책 구현 중 발견, 메인): link-preview S1 목록에 없는 IPv6 범위 2개 — `fec0::/10`(폐기된 사이트로컬), `::/96`(폐기된 IPv4-compatible, 예: `::127.0.0.1` 은 지금 **허용**으로 판정된다). 실제 경로가 잡히는 환경은 드물지만 S1 에 행을 추가할지 — 추가하면 `ip-policy.ts` 2줄 + 경계값 테스트
-- [ ] (Phase 3 검토에 포함) `shared/lib/log-format` 허용 목록에 `host` 추가(2026-12-12, link-preview 안건 5) — 호스트명 모양 검사·마스킹이 충분한지, 서비스 로그에 사용자 식별자가 같은 줄에 없는지 확인
+- [x] (2026-12-12 — 문제 없음: 문자 집합·253자·redact·JSON 직렬화로 로그 주입 불가, 사용자 식별자 같은 줄에 없음) (Phase 3 검토에 포함) `shared/lib/log-format` 허용 목록에 `host` 추가(2026-12-12, link-preview 안건 5) — 호스트명 모양 검사·마스킹이 충분한지, 서비스 로그에 사용자 식별자가 같은 줄에 없는지 확인
   - (해결 2026-12-12 — S1 갱신·`ip-policy.ts` 추가, 검토 때는 목록이 충분한지만 확인) 추가 실측(2026-12-12 tester 우회 시도 모음): S1 밖이라 지금 **허용**되는 범위 — IPv4-compatible `::/96`(`::127.0.0.1`·`::a9fe:a9fe`), 6to4 `2002::/16`(`2002:7f00:1::` = 127.0.0.1 내장), Teredo `2001::/32`, 로컬 NAT64 `64:ff9b:1::/48`, IPv4-translated `::ffff:0:0/96`, `fec0::/10`, `100::/64`, `192.88.99.0/24`. 전환 게이트웨이가 있는 망에서만 내부 IPv4 로 이어진다(Vercel 함수의 IPv6 송신 경로 여부 확인 필요). 막기로 하면 S1 갱신 → `ip-policy.ts` 목록 추가 → `bypass.test.ts` 의 `it.todo` 7건을 실제 테스트로
+
+### Phase 3 검토 지적 (2026-12-12, 조치는 사용자 결정)
+
+- [ ] **H-1 파서 CPU 고갈** — 8초 상한은 네트워크에만 걸리고 파싱은 동기·무제한. (a) `parser/price-format.ts` `replace(/[.,]+$/, '')` O(n²) — `1` + 쉼표 6만 자 + `1` 에 1.8초(메인 재현 1834ms) (b) `parser/srcset.ts` `replace(/,+$/, '')` 같은 패턴 — 4만 자 0.6초 (c) 깊은 중첩 HTML — 1.6만 겹 3.2초(메인 재현), parse5·cheerio 에 깊이 제한 없음. 2MB 면 분 단위. 조치: 정규식 2건 선형화(구현 결함) + 파싱 시간·깊이 상한(결정 필요 — worker 시간 예산 / 깊이 제한 / 입력 축소) + `route.ts` `maxDuration`
+- [ ] M-1 Sentry 기본 통합(undici 계측)이 safe-fetch 외부 요청에 `sentry-trace`·`baggage` 헤더를 붙이거나 URL 을 breadcrumb 으로 남길 가능성 — **미확인**, 로컬 서버로 수신 헤더를 단정하는 테스트로 확인 필요
+- [ ] M-2 Better Auth 가 IP 를 못 구하면 `/sign-in*` 10초 3회를 전 사용자가 공유(로그인 전역 잠금 가능) — `advanced.ipAddress.ipAddressHeaders` 를 코드에 명시할지(R8 은 배포 후 로그 확인뿐)
+- [ ] M-3 `imageUrl` 이 내부 주소·userinfo URL 을 그대로 통과(P10 은 스킴만 본다) — `resolveImageUrl` 에 userinfo 거부·숫자 IP `isBlockedIp`·호스트 접미사·2048 상한. F20 에 "이미지는 safe-fetch 변형으로만, `next/image` 원격 패턴 금지" 명시
+- [ ] L-1 DTO 문자열 길이 상한 없음(title 등 최대 ~2MB, `price` 소수부 무제한)
+- [ ] L-2 title·siteName 의 bidi·제로폭·제어 문자 통과 — `cleanText` 에서 제거, 화면은 `dangerouslySetInnerHTML` 금지(사용자 화면 작업에 전달)
+- [ ] L-3 `dns.lookup` 은 libuv 스레드풀·취소 불가 — 느린 DNS 로 인스턴스 지연(추정). c-ares `Resolver` 교체는 S3 갱신 필요
+- [ ] L-4 IPv6 가 차단 목록 방식 — `2000::/3` 밖 미할당 대역 등 허용(실해 없음). "`2000::/3` 만 허용 후 차감" 으로 전환할지
+- [ ] L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
+- [ ] L-6 `request_rate_limits` 에 탈퇴 후에도 `link-preview:{userId}` 행이 남음 — 탈퇴 처리에서 삭제
+- Info: 400/502 구분은 현재 수용 가능(내부 DNS 를 쓰는 호스팅으로 옮기면 재검토) · 다계정 우회는 WAF(R7) 몫 · 로그 호스트명이 개인 서브도메인이면 사람을 가리킬 수 있음(L1 전제의 한계) · 비표준 포트로 리다이렉트하는 정상 쇼핑몰은 `not_allowed` 로 보임
