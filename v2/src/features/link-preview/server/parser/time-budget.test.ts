@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseLinkPreview } from './index'
+import { normalizeAmount, parsePriceText, parseStructuredPrice } from './price-format'
+import { pickLargestFromSrcset } from './srcset'
+
+// 파서는 외부 HTML(최대 2MB)을 동기로 처리한다 — 입력 크기에 선형으로 끝나야 한다(security-reviewer 2026-12-12 H-1).
+// 고치기 전 수치: 가격 쉼표 20만 자 약 20초, srcset 쉼표 20만 자 약 15초. 예산은 CI 여유를 두고 넉넉히 잡는다.
+
+const BUDGET_MS = 1_000
+const URL = 'https://shop.example.com/p/1'
+const LONG = 200_000
+
+function elapsed(run: () => unknown): number {
+  const started = performance.now()
+  run()
+  return performance.now() - started
+}
+
+const page = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
+
+describe('파서 시간 예산 — 정규식 역추적', () => {
+  it.each<[string, () => unknown]>([
+    ['normalizeAmount — 쉼표 열 뒤 숫자', () => normalizeAmount(`1${','.repeat(LONG)}1`)],
+    ['normalizeAmount — 점 열 뒤 글자', () => normalizeAmount(`1${'.'.repeat(LONG)}x`)],
+    ['parsePriceText — 쉼표 열', () => parsePriceText(`₩1${','.repeat(LONG)}1원`)],
+    ['parsePriceText — 숫자·쉼표 반복', () => parsePriceText('1,'.repeat(LONG / 2))],
+    ['parsePriceText — 공백 열', () => parsePriceText(`${' '.repeat(LONG)}1`)],
+    [
+      'parseStructuredPrice — 문자열 금액',
+      () => parseStructuredPrice(`9${'.,'.repeat(LONG / 2)}9`, 'KRW'),
+    ],
+    ['srcset — URL 안 쉼표 열', () => pickLargestFromSrcset(`x${','.repeat(LONG)}y, z 2x`)],
+    ['srcset — 쉼표만', () => pickLargestFromSrcset(','.repeat(LONG))],
+    ['srcset — 공백 열', () => pickLargestFromSrcset(`a.jpg${' '.repeat(LONG)}300w`)],
+    ['srcset — 후보 10만 개', () => pickLargestFromSrcset('a.jpg 1x, '.repeat(LONG / 2))],
+  ])(`%s — ${BUDGET_MS}ms 안에 끝난다`, (_name, run) => {
+    expect(elapsed(run)).toBeLessThan(BUDGET_MS)
+  })
+})
+
+describe('파서 시간 예산 — HTML 경로', () => {
+  it.each<[string, string]>([
+    ['.price 텍스트의 쉼표 열', page(`<div class="price">1${','.repeat(LONG)}1</div>`)],
+    [
+      '메타 가격의 쉼표 열',
+      `<meta property="product:price:amount" content="1${','.repeat(LONG)}1">`,
+    ],
+    [
+      'JSON-LD 가격의 쉼표 열',
+      `<script type="application/ld+json">${JSON.stringify({
+        '@type': 'Product',
+        offers: { '@type': 'Offer', price: `1${','.repeat(LONG)}1` },
+      })}</script>`,
+    ],
+    [
+      '상품 이미지 srcset 의 쉼표 열',
+      page(`<img class="product-main" srcset="x${','.repeat(LONG)}y, z 2x">`),
+    ],
+    ['긴 제목', `<title>${'가'.repeat(LONG)}</title>`],
+    ['형제 요소 2만 개', page('<div class="item"><span>1</span></div>'.repeat(20_000))],
+  ])(`%s — ${BUDGET_MS}ms 안에 끝난다`, (_name, html) => {
+    expect(elapsed(() => parseLinkPreview(html, URL))).toBeLessThan(BUDGET_MS)
+  })
+})
+
+describe('길이 상한을 넘는 가격 표기는 가격이 아니다', () => {
+  it('40자까지는 읽고, 넘으면 null', () => {
+    expect(normalizeAmount('999,999,999,999.00')).toBe('999999999999.00')
+    expect(normalizeAmount(`1${','.repeat(40)}`)).toBeNull()
+    expect(parsePriceText(`1${','.repeat(LONG)}1`)).toEqual({ price: null, currency: null })
+  })
+
+  it('끝에 붙은 구분자 정리는 그대로다', () => {
+    expect(normalizeAmount('45,000.')).toBe('45000')
+    expect(normalizeAmount('45,000,,..')).toBe('45000')
+    expect(pickLargestFromSrcset('a.jpg,,, b.jpg 2x')).toBe('b.jpg')
+    expect(pickLargestFromSrcset('a.jpg,')).toBe('a.jpg')
+  })
+})

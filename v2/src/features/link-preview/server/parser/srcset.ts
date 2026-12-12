@@ -6,6 +6,16 @@ import 'server-only'
 type Candidate = { url: string; width: number | null; density: number | null }
 
 /**
+ * 끝에 붙은 쉼표를 뺀 길이. 정규식 `/,+$/` 은 쉼표가 길게 이어지다 다른 글자로 끝나는 URL 에서 O(n²) 가 된다
+ * (security-reviewer 2026-12-12 H-1) — 뒤에서부터 센다.
+ */
+function endWithoutCommas(text: string): number {
+  let end = text.length
+  while (end > 0 && text.charAt(end - 1) === ',') end -= 1
+  return end
+}
+
+/**
  * HTML 표준의 srcset 분해 순서를 따른다: 공백·쉼표를 건너뛰고 → 공백 전까지가 URL → 다음 쉼표 전까지가 디스크립터.
  * URL 안의 쉼표(`…/w_300,h_200/a.jpg`)는 뒤에 공백이 올 때까지 URL 의 일부다.
  */
@@ -24,7 +34,7 @@ function parseSrcset(srcset: string): Candidate[] {
     let descriptor = ''
     if (url.endsWith(',')) {
       // 디스크립터 없이 바로 다음 후보로 넘어간 경우
-      url = url.replace(/,+$/, '')
+      url = url.slice(0, endWithoutCommas(url))
     } else {
       const descriptorStart = position
       while (position < srcset.length && srcset.charAt(position) !== ',') position += 1

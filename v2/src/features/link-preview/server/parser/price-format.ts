@@ -68,12 +68,28 @@ function splitAmount(token: string): { integer: string; fraction: string } | nul
   return { integer: token, fraction: '' }
 }
 
+/** 정수부 12자리 + 구분자 + 소수부를 넉넉히 잡은 표기 길이 상한 */
+const MAX_AMOUNT_LENGTH = 40
+
+/**
+ * 끝에 붙은 `.`·`,` 를 뺀 길이. 정규식 `/[.,]+$/` 은 구분자가 길게 이어지다 다른 글자로 끝나는 입력에서
+ * 시작 위치마다 끝까지 다시 훑어 O(n²) 가 된다(security-reviewer 2026-12-12 H-1) — 뒤에서부터 센다.
+ */
+function endWithoutSeparators(text: string): number {
+  let end = text.length
+  while (end > 0 && (text.charAt(end - 1) === '.' || text.charAt(end - 1) === ',')) end -= 1
+  return end
+}
+
 /**
  * 숫자 표기 하나를 천 단위 구분자가 없는 10진 문자열로.
  * 읽을 수 없거나(숫자 없음·구분자 뒤섞임) 저장 범위를 넘으면 null.
  */
 export function normalizeAmount(value: string): string | null {
-  const token = value.trim().replace(/[.,]+$/, '')
+  const trimmed = value.trim()
+  // 가격 표기가 이보다 길 수는 없다. 외부 HTML 에서 온 값이라 길이부터 자른다 — 아래 처리가 입력 크기에 끌려가지 않게
+  if (trimmed.length > MAX_AMOUNT_LENGTH) return null
+  const token = trimmed.slice(0, endWithoutSeparators(trimmed))
   if (!/^\d[\d.,]*$/.test(token)) return null
 
   const parts = splitAmount(token)
