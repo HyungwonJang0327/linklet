@@ -62,13 +62,14 @@ describe('parseLinkPreview — microdata content 속성 (P5)', () => {
     expect(result).toMatchObject({
       title: '텍스트 이름',
       description: '텍스트 설명',
-      price: '₩45,000',
+      price: '45000',
+      currency: 'KRW',
     })
   })
 
   it('content 가 빈 값이면 텍스트로 넘어간다', () => {
     const result = parseLinkPreview(body('<span itemprop="price" content="">9,900원</span>'), URL)
-    expect(result.price).toBe('9,900')
+    expect(result).toMatchObject({ price: '9900', currency: 'KRW' })
   })
 
   it('itemprop price 가 data-price 속성보다 우선한다', () => {
@@ -97,10 +98,82 @@ describe('parseLinkPreview — 가격 범위는 첫 값 (P3)', () => {
   const body = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
 
   it.each([
-    ['물결', '₩45,000 ~ ₩52,000', '₩45,000'],
-    ['하이픈', '$19.99 - $29.99', '$19.99'],
-    ['부터', '12,000원부터', '12,000'],
-  ])('본문 텍스트 범위 — %s', (_name, text, expected) => {
-    expect(parseLinkPreview(body(`<div class="price">${text}</div>`), URL).price).toBe(expected)
+    ['물결', '₩45,000 ~ ₩52,000', '45000', 'KRW'],
+    ['하이픈', '$19.99 - $29.99', '19.99', 'USD'],
+    ['부터', '12,000원부터', '12000', 'KRW'],
+  ])('본문 텍스트 범위 — %s', (_name, text, price, currency) => {
+    const result = parseLinkPreview(body(`<div class="price">${text}</div>`), URL)
+    expect(result).toMatchObject({ price, currency })
+  })
+})
+
+describe('parseLinkPreview — 가격은 숫자와 통화로 (P1·P2)', () => {
+  const html = (head: string, inner = '') =>
+    `<!doctype html><html><head>${head}</head><body>${inner}</body></html>`
+  const jsonLd = (value: unknown) =>
+    `<script type="application/ld+json">${JSON.stringify(value)}</script>`
+  const priceOf = (source: string) => {
+    const { price, currency } = parseLinkPreview(source, URL)
+    return { price, currency }
+  }
+
+  it('JSON-LD — 숫자 금액과 통화 코드', () => {
+    const offers = { '@type': 'Offer', price: 129000, priceCurrency: 'KRW' }
+    expect(priceOf(html(jsonLd({ '@type': 'Product', offers })))).toEqual({
+      price: '129000',
+      currency: 'KRW',
+    })
+  })
+
+  it('메타 태그 — 금액·통화가 따로 온다', () => {
+    const head =
+      '<meta property="product:price:amount" content="1,299.50">' +
+      '<meta property="product:price:currency" content="usd">'
+    expect(priceOf(html(head))).toEqual({ price: '1299.50', currency: 'USD' })
+  })
+
+  it('메타 태그 — 통화가 없으면 currency 는 없다', () => {
+    expect(priceOf(html('<meta name="price" content="59000">'))).toEqual({
+      price: '59000',
+      currency: undefined,
+    })
+  })
+
+  it.each([
+    ['원', '29,900<span>원</span>', '29900', 'KRW'],
+    ['유럽식 소수', '€ 19,99', '19.99', 'EUR'],
+    ['달러', '$ 1,299.50', '1299.50', 'USD'],
+    ['엔', '¥3,980', '3980', 'JPY'],
+  ])('셀렉터 — %s', (_name, inner, price, currency) => {
+    expect(priceOf(html('', `<div class="price">${inner}</div>`))).toEqual({ price, currency })
+  })
+
+  it('셀렉터 — 통화 표기가 없으면 숫자만', () => {
+    expect(priceOf(html('', '<div class="price">29,900</div>'))).toEqual({
+      price: '29900',
+      currency: undefined,
+    })
+  })
+
+  it('data-price 속성', () => {
+    expect(priceOf(html('', '<button data-price="12,000"></button>'))).toEqual({
+      price: '12000',
+      currency: undefined,
+    })
+  })
+
+  it('숫자로 읽을 수 없는 후보는 건너뛰고 다음 후보를 본다', () => {
+    const offers = { '@type': 'Offer', price: '문의', priceCurrency: 'KRW' }
+    const head =
+      jsonLd({ '@type': 'Product', offers }) +
+      '<meta property="product:price:amount" content="가격 문의">'
+    const inner = '<div class="price">1.2.3</div><div class="sale-price">8,000원</div>'
+    expect(priceOf(html(head, inner))).toEqual({ price: '8000', currency: 'KRW' })
+  })
+
+  it('가격을 못 찾으면 price·currency 키 자체가 없다', () => {
+    const result = parseLinkPreview(html('', '<p>가격 문의</p>'), URL)
+    expect(result).not.toHaveProperty('price')
+    expect(result).not.toHaveProperty('currency')
   })
 })

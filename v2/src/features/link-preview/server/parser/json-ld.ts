@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { type ParsedPrice, parseStructuredPrice } from './price-format'
+
 // JSON-LD 에서 가격을 찾는다 — 기존 `extractPriceFromJsonLd` 이식.
 // 입력은 JSON.parse 결과라 unknown 이다. 기존 코드는 any 로 속성을 바로 읽었으므로,
 // 같은 결과(값이 없으면 undefined, null·undefined 의 속성을 읽으면 TypeError)를 내는 `read` 로 옮겼다.
@@ -15,21 +17,21 @@ function read(value: unknown, key: string): unknown {
 }
 
 /**
- * Offer·AggregateOffer 한 개에서 `통화 가격` 문자열을 만든다.
- * 가격 범위(`AggregateOffer` 의 `lowPrice`~`highPrice`)는 **최저가**를 쓴다(decisions/link-preview.md P3).
- * `price` 가 있으면 그것이 우선이다.
+ * Offer·AggregateOffer 한 개의 가격을 숫자·통화로(decisions/link-preview.md P1).
+ * 가격 범위(`AggregateOffer` 의 `lowPrice`~`highPrice`)는 **최저가**를 쓴다(P3). `price` 가 있으면 그것이 우선이다.
+ * 금액을 숫자로 읽을 수 없으면 undefined — 호출자가 다음 후보를 본다.
  */
-function priceOfOffer(offer: unknown): string | undefined {
-  const price = read(offer, 'price') || read(offer, 'lowPrice')
-  if (!price) return undefined
-  const currency = read(offer, 'priceCurrency')
-  return currency ? `${String(currency)} ${String(price)}` : String(price)
+function priceOfOffer(offer: unknown): ParsedPrice | undefined {
+  const amount = read(offer, 'price') || read(offer, 'lowPrice')
+  if (!amount) return undefined
+  const parsed = parseStructuredPrice(amount, read(offer, 'priceCurrency'))
+  return parsed.price === null ? undefined : parsed
 }
 
 /**
  * 루트 배열, `@graph` 배열(P4), `Product.offers`(배열이면 첫 원소), 루트의 `Offer`·`AggregateOffer` 를 본다.
  */
-export function extractPriceFromJsonLd(jsonLd: unknown): string | undefined {
+export function extractPriceFromJsonLd(jsonLd: unknown): ParsedPrice | undefined {
   if (!jsonLd) return undefined
 
   if (Array.isArray(jsonLd)) {

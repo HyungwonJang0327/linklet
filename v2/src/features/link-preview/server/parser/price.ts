@@ -2,9 +2,10 @@ import 'server-only'
 
 import { type Dom, itempropValue } from './dom'
 import { extractPriceFromJsonLd } from './json-ld'
+import { type ParsedPrice, parsePriceText, parseStructuredPrice } from './price-format'
 
-// 가격 추출 — 기존 `extractPrice`·`cleanPriceText` 이식. 순서: JSON-LD → 메타 태그 → 셀렉터 → data-price 속성.
-// 출력은 기존 그대로 문자열(`KRW 59000`·`29,900`·`₩45,000`). 숫자·통화 분리는 link-preview P1 에서 한다.
+// 가격 추출 — 후보 순서는 기존 파서 그대로: JSON-LD → 메타 태그 → 셀렉터 → data-price 속성.
+// 값의 해석(숫자·통화 분리)은 ./price-format (link-preview P1·P2).
 
 /** 앞에 있을수록 우선한다. 쇼핑몰별 셀렉터가 이 파서를 "유지" 하는 이유다(FEATURES F18) */
 const PRICE_SELECTORS: ReadonlyArray<string> = [
@@ -42,21 +43,7 @@ const PRICE_SELECTORS: ReadonlyArray<string> = [
   '[id*="Price"]',
 ]
 
-/**
- * 통화 기호와 숫자만 남긴다. 기호는 `₩$€£¥¢` 만 알아본다 — `원` 은 사라진다(결함 2).
- * 범위(`₩45,000 ~ ₩52,000`)는 첫 값만 남는다(결함 3).
- */
-export function cleanPriceText(text: string): string {
-  const match = /([₩$€£¥¢]?)\s*([0-9,]+\.?[0-9]*)\s*([₩$€£¥¢]?)/i.exec(text)
-  if (match) {
-    const currency = match[1] || match[3] || ''
-    const amount = match[2] ?? ''
-    return currency ? `${currency}${amount}` : amount
-  }
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-function priceFromJsonLd($: Dom): string | undefined {
+function priceFromJsonLd($: Dom): ParsedPrice | undefined {
   const scripts = $('script[type="application/ld+json"]')
   for (let index = 0; index < scripts.length; index++) {
     try {
@@ -72,31 +59,40 @@ function priceFromJsonLd($: Dom): string | undefined {
   return undefined
 }
 
-export function extractPrice($: Dom): string | undefined {
-  const fromJsonLd = priceFromJsonLd($)
-  if (fromJsonLd) return fromJsonLd
-
-  const fromMeta =
+function priceFromMeta($: Dom): ParsedPrice | undefined {
+  const amount =
     $('meta[property="product:price:amount"]').attr('content') ||
-    $('meta[name="price"]').attr('content') ||
-    undefined
-  if (fromMeta) {
-    const currency = $('meta[property="product:price:currency"]').attr('content') || ''
-    return currency ? `${currency} ${fromMeta}` : fromMeta
-  }
+    $('meta[name="price"]').attr('content')
+  if (!amount) return undefined
+  const currency = $('meta[property="product:price:currency"]').attr('content')
+  const parsed = parseStructuredPrice(amount, currency)
+  return parsed.price === null ? undefined : parsed
+}
+
+/**
+ * 가격을 숫자(10진 문자열)와 통화(ISO 4217)로 돌려준다(decisions/link-preview.md P1·P2).
+ * 숫자를 읽을 수 없는 후보는 건너뛰고 다음 후보를 본다. 끝까지 없으면 undefined.
+ * 통화만 못 정한 경우 `currency` 는 null 이다.
+ */
+export function extractPrice($: Dom): ParsedPrice | undefined {
+  const structured = priceFromJsonLd($) ?? priceFromMeta($)
+  if (structured) return structured
 
   for (const selector of PRICE_SELECTORS) {
     const element = $(selector).first()
     if (element.length > 0) {
       // microdata 는 값이 `content` 속성에 있을 수 있다(P5)
       const raw = selector.startsWith('[itemprop') ? itempropValue(element) : element.text()
-      const text = raw.trim()
-      if (text && /[0-9]/.test(text)) return cleanPriceText(text)
+      const parsed = parsePriceText(raw)
+      if (parsed.price !== null) return parsed
     }
   }
 
   const dataPrice = $('[data-price]').first().attr('data-price')
-  if (dataPrice) return cleanPriceText(dataPrice)
+  if (dataPrice) {
+    const parsed = parsePriceText(dataPrice)
+    if (parsed.price !== null) return parsed
+  }
 
   return undefined
 }

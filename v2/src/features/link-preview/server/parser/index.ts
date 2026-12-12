@@ -21,7 +21,10 @@ export type ParsedLinkPreview = {
   description?: string
   imageUrl?: string
   /** 통화 표기가 섞인 문자열 — `KRW 59000`·`29,900`·`₩45,000` */
+  /** 천 단위 구분자가 없는 10진 문자열(`59000`·`1299.50`) */
   price?: string
+  /** ISO 4217. 가격은 읽었지만 통화를 못 정하면 없다 */
+  currency?: string
   siteName?: string
 }
 
@@ -64,7 +67,8 @@ export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
   if (title) result.title = cleanText(title)
   if (description) result.description = cleanText(description)
   if (imageUrl) result.imageUrl = imageUrl
-  if (price) result.price = price
+  if (price?.price) result.price = price.price
+  if (price?.currency) result.currency = price.currency
   if (siteName) result.siteName = siteName
   return result
 }
