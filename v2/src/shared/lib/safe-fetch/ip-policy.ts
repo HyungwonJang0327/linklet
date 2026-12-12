@@ -17,6 +17,7 @@ const BLOCKED_IPV4: ReadonlyArray<readonly [string, number, string]> = [
   ['169.254.0.0', 16, '링크로컬·클라우드 메타데이터'],
   ['172.16.0.0', 12, '사설'],
   ['192.0.0.0', 24, 'IETF 프로토콜 할당'],
+  ['192.88.99.0', 24, '6to4 릴레이(폐기)'],
   ['192.168.0.0', 16, '사설'],
   ['198.18.0.0', 15, '벤치마크'],
   ['224.0.0.0', 4, '멀티캐스트'],
@@ -26,7 +27,15 @@ const BLOCKED_IPV4: ReadonlyArray<readonly [string, number, string]> = [
 const BLOCKED_IPV6: ReadonlyArray<readonly [string, number, string]> = [
   ['::', 128, '미지정'],
   ['::1', 128, '루프백'],
+  // 아래 "IPv4 를 품은 주소" 들은 전환 게이트웨이가 있는 망에서 내부 IPv4 로 이어질 수 있다. 정상 쇼핑몰이 쓸 이유가 없어 범위째 막는다
+  ['::', 96, 'IPv4-compatible(폐기) — ::127.0.0.1'],
+  ['::ffff:0:0:0', 96, 'IPv4-translated(SIIT) — ::ffff:0:7f00:1'],
   ['64:ff9b::', 96, 'NAT64'],
+  ['64:ff9b:1::', 48, '로컬 NAT64'],
+  ['100::', 64, 'discard'],
+  ['2001::', 32, 'Teredo'],
+  ['2002::', 16, '6to4 — 2002:7f00:1:: 은 127.0.0.1 내장'],
+  ['fec0::', 10, 'site-local(폐기)'],
   ['fc00::', 7, 'ULA'],
   ['fe80::', 10, '링크로컬'],
   ['ff00::', 8, '멀티캐스트'],

@@ -15,6 +15,7 @@ describe('isBlockedIp — IPv4 차단 범위 경계', () => {
     ['169.254.0.0/16', '169.254.0.0', '169.254.255.255', '169.253.255.255', '169.255.0.0'],
     ['172.16.0.0/12', '172.16.0.0', '172.31.255.255', '172.15.255.255', '172.32.0.0'],
     ['192.0.0.0/24', '192.0.0.0', '192.0.0.255', '191.255.255.255', '192.0.1.0'],
+    ['192.88.99.0/24', '192.88.99.0', '192.88.99.255', '192.88.98.255', '192.88.100.0'],
     ['192.168.0.0/16', '192.168.0.0', '192.168.255.255', '192.167.255.255', '192.169.0.0'],
     ['198.18.0.0/15', '198.18.0.0', '198.19.255.255', '198.17.255.255', '198.20.0.0'],
     ['224.0.0.0/4', '224.0.0.0', '239.255.255.255', '223.255.255.255', null],
@@ -44,6 +45,73 @@ describe('isBlockedIp — IPv6 차단 범위 경계', () => {
     expect(isBlockedIp('::')).toBe(true)
     expect(isBlockedIp('::1')).toBe(true)
     expect(isBlockedIp('0:0:0:0:0:0:0:1')).toBe(true)
+  })
+
+  // S1 갱신 2026-12-12 — IPv4 를 품거나 폐기된 특수 범위. [범위, 첫 주소, 끝 주소, 바로 앞(허용 | null), 바로 뒤(허용 | null)]
+  const special: ReadonlyArray<readonly [string, string, string, string | null, string | null]> = [
+    ['::/96 IPv4-compatible', '::', '::ffff:ffff', null, '::1:0:0'],
+    ['::ffff:0:0:0/96 IPv4-translated', '::ffff:0:0:0', '::ffff:0:ffff:ffff', null, '::ffff:1:0:0'],
+    [
+      '64:ff9b:1::/48 로컬 NAT64',
+      '64:ff9b:1::',
+      '64:ff9b:1:ffff:ffff:ffff:ffff:ffff',
+      '64:ff9b:0:ffff:ffff:ffff:ffff:ffff',
+      '64:ff9b:2::',
+    ],
+    [
+      '100::/64 discard',
+      '100::',
+      '100::ffff:ffff:ffff:ffff',
+      'ff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+      '100:0:0:1::',
+    ],
+    [
+      '2001::/32 Teredo',
+      '2001::',
+      '2001:0:ffff:ffff:ffff:ffff:ffff:ffff',
+      '2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+      '2001:1::',
+    ],
+    [
+      '2002::/16 6to4',
+      '2002::',
+      '2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+      '2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+      '2003::',
+    ],
+    ['fec0::/10 site-local', 'fec0::', 'feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', null, null],
+  ]
+
+  it.each(special)('%s — 첫 주소·끝 주소 차단, 바깥 허용', (_range, first, last, before, after) => {
+    expect(isBlockedIp(first)).toBe(true)
+    expect(isBlockedIp(last)).toBe(true)
+    if (before !== null) expect(isBlockedIp(before)).toBe(false)
+    if (after !== null) expect(isBlockedIp(after)).toBe(false)
+  })
+
+  it.each([
+    ['IPv4-compatible 루프백', '::127.0.0.1'],
+    ['IPv4-compatible 사설', '::10.0.0.1'],
+    ['IPv4-compatible 메타데이터', '::a9fe:a9fe'],
+    ['IPv4-translated 루프백', '::ffff:0:7f00:1'],
+    ['로컬 NAT64 루프백', '64:ff9b:1::7f00:1'],
+    ['6to4 루프백', '2002:7f00:1::'],
+    ['6to4 메타데이터', '2002:a9fe:a9fe::1'],
+    ['6to4 공개 IPv4 내장도 범위째', '2002:5db8:d822::1'],
+    ['Teredo', '2001:0:4136:e378:8000:63bf:3fff:fdd2'],
+  ])('IPv4 를 품은 주소 — %s (%s) 차단', (_name, address) => {
+    expect(isBlockedIp(address)).toBe(true)
+  })
+
+  it('공개 IPv6 는 그대로 허용 — 2001: 로 시작해도 Teredo 범위 밖이면 통과', () => {
+    for (const address of [
+      '2001:4860:4860::8888',
+      '2606:4700:4700::1111',
+      '2a00:1450:4001:81b::200e',
+      '2400:cb00:2048:1::c629:d7a2',
+    ]) {
+      expect(isBlockedIp(address)).toBe(false)
+    }
   })
 
   it('64:ff9b::/96 NAT64 — 범위 안 차단, 바깥 허용', () => {
