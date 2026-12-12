@@ -15,8 +15,8 @@ function read(value: unknown, key: string): unknown {
 }
 
 /**
- * 루트 배열, `Product.offers`(배열이면 첫 원소), `Offer` 만 본다.
- * `@graph`·`AggregateOffer` 는 보지 않는다(결함 5·3 — link-preview P4·P3 에서 고친다).
+ * 루트 배열, `@graph` 배열(decisions/link-preview.md P4), `Product.offers`(배열이면 첫 원소), `Offer` 를 본다.
+ * `AggregateOffer` 는 보지 않는다(결함 3 — P3 에서 고친다).
  */
 export function extractPriceFromJsonLd(jsonLd: unknown): string | undefined {
   if (!jsonLd) return undefined
@@ -27,6 +27,13 @@ export function extractPriceFromJsonLd(jsonLd: unknown): string | undefined {
       if (price) return price
     }
     return undefined
+  }
+
+  // 여러 노드를 `@graph` 에 담는 사이트(Yoast·Shopify 테마 등) — 루트 배열과 같은 방식으로 순회한다
+  const graph = read(jsonLd, '@graph')
+  if (Array.isArray(graph)) {
+    const price = extractPriceFromJsonLd(graph)
+    if (price) return price
   }
 
   const type = read(jsonLd, '@type')
