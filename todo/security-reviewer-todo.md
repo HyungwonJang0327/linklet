@@ -31,7 +31,7 @@
 
 ### Phase 3 검토 지적 (2026-12-12, 조치는 사용자 결정)
 
-- [ ] **H-1 파서 CPU 고갈** — 8초 상한은 네트워크에만 걸리고 파싱은 동기·무제한. (a) `parser/price-format.ts` `replace(/[.,]+$/, '')` O(n²) — `1` + 쉼표 6만 자 + `1` 에 1.8초(메인 재현 1834ms) (b) `parser/srcset.ts` `replace(/,+$/, '')` 같은 패턴 — 4만 자 0.6초 (c) 깊은 중첩 HTML — 1.6만 겹 3.2초(메인 재현), parse5·cheerio 에 깊이 제한 없음. 2MB 면 분 단위. 조치: 정규식 2건 선형화(구현 결함) + 파싱 시간·깊이 상한(결정 필요 — worker 시간 예산 / 깊이 제한 / 입력 축소) + `route.ts` `maxDuration`
+- [ ] (부분 해결 2026-12-12 — (a)(b) 정규식 선형화 + 시간 예산 테스트, `maxDuration = 15`. **남음: (c) 깊은 중첩 — 방식 결정 필요**) **H-1 파서 CPU 고갈** — 8초 상한은 네트워크에만 걸리고 파싱은 동기·무제한. (a) `parser/price-format.ts` `replace(/[.,]+$/, '')` O(n²) — `1` + 쉼표 6만 자 + `1` 에 1.8초(메인 재현 1834ms) (b) `parser/srcset.ts` `replace(/,+$/, '')` 같은 패턴 — 4만 자 0.6초 (c) 깊은 중첩 HTML — 1.6만 겹 3.2초(메인 재현), parse5·cheerio 에 깊이 제한 없음. 2MB 면 분 단위. 조치: 정규식 2건 선형화(구현 결함) + 파싱 시간·깊이 상한(결정 필요 — worker 시간 예산 / 깊이 제한 / 입력 축소) + `route.ts` `maxDuration`
 - [ ] M-1 Sentry 기본 통합(undici 계측)이 safe-fetch 외부 요청에 `sentry-trace`·`baggage` 헤더를 붙이거나 URL 을 breadcrumb 으로 남길 가능성 — **미확인**, 로컬 서버로 수신 헤더를 단정하는 테스트로 확인 필요
 - [ ] M-2 Better Auth 가 IP 를 못 구하면 `/sign-in*` 10초 3회를 전 사용자가 공유(로그인 전역 잠금 가능) — `advanced.ipAddress.ipAddressHeaders` 를 코드에 명시할지(R8 은 배포 후 로그 확인뿐)
 - [ ] M-3 `imageUrl` 이 내부 주소·userinfo URL 을 그대로 통과(P10 은 스킴만 본다) — `resolveImageUrl` 에 userinfo 거부·숫자 IP `isBlockedIp`·호스트 접미사·2048 상한. F20 에 "이미지는 safe-fetch 변형으로만, `next/image` 원격 패턴 금지" 명시
