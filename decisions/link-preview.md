@@ -18,7 +18,7 @@
 | S7 | Content-Type·인코딩 | 응답 `Content-Type` 의 미디어 타입이 `text/html` 또는 `application/xhtml+xml` 일 때만 본문을 읽는다(없음·그 외는 `unsupported-type` 실패). 문자 집합은 **헤더 `charset` → 앞 1,024 바이트 안의 `<meta charset>`·`<meta http-equiv="content-type">` → UTF-8** 순으로 정하고 `TextDecoder(label)` 로 복호화(EUC-KR 포함 — 사실 ⑥). 모르는 label 은 UTF-8. 2xx 가 아닌 최종 응답은 `upstream { status }` 실패 |
 | S8 | 요청 헤더 | 기존 앱의 헤더 집합 **유지** — Chrome 데스크톱 UA 문자열, `Accept: text/html,application/xhtml+xml,…`, `Accept-Language: en-US,en;q=0.9,ko;q=0.8`. FEATURES F18 의 "유지" 기준(정답 fixture 12쌍)이 이 헤더로 받은 HTML 이라 바꾸면 추출률 회귀를 재측정해야 한다. 정직한 봇 UA 는 기각(아래) |
 | S9 | 테스트에서의 로컬 허용 | **제품 코드에 예외 없음.** `LINKLET_E2E` 등 어떤 플래그로도 사설·로컬 주소를 열지 않는다(testing T13 "로그인 우회 엔드포인트 없음" 과 같은 원칙). E2E 는 401·400(차단 URL) 경로만 보고, 200 경로는 `fetch`·`lookup` 을 주입한 단위·통합 테스트로 고정한다 |
-| S10 | 결과 형태 | `safeFetchHtml(url, deps?)` 는 throw 하지 않고 분류된 결과를 돌려준다 — 성공 `{ ok: true, finalUrl, html, truncated }` / 실패 `{ ok: false, reason: 'blocked' \| 'redirect-limit' \| 'timeout' \| 'too-large'(S5 로 현재는 발생하지 않음, 타입만 예약) \| 'unsupported-type' \| 'upstream', status? }`. **차단 이유(어느 규칙에 걸렸는지)는 결과에도 응답에도 넣지 않는다** — 내부망 탐지 힌트. 서비스가 `AppError` 로 바꾼다(error-handling E1: `blocked` → 400 `VALIDATION_FAILED`, 나머지 → 502 `UPSTREAM_FAILED`). `deps` 로 `fetch`·`lookup`·`now` 를 주입할 수 있어 테스트가 네트워크 없이 돈다 |
+| S10 | 결과 형태 | `safeFetchHtml(url, deps?)` 는 throw 하지 않고 분류된 결과를 돌려준다 — 성공 `{ ok: true, finalUrl, html, truncated }` / 실패 `{ ok: false, reason: 'blocked' \| 'redirect-limit' \| 'timeout' \| 'too-large'(S5 로 현재는 발생하지 않음, 타입만 예약) \| 'unsupported-type' \| 'upstream', status? }`. **차단 이유(어느 규칙에 걸렸는지)는 결과에도 응답에도 넣지 않는다** — 내부망 탐지 힌트. 서비스가 `AppError` 로 바꾼다(error-handling E1: `blocked` → 400 `VALIDATION_FAILED`, 나머지 → 502 `UPSTREAM_FAILED`). `deps` 로 `fetch`·`lookup`·`timeoutMs` 를 주입할 수 있어 테스트가 네트워크 없이 돈다. 없는 도메인·DNS 실패는 `upstream`(정책 위반이 아니라 대상 쪽 실패) |
 
 ### 확인한 사실 (2026-11-29, Node 24.21.0 로컬 실행 + 공식 문서)
 
@@ -72,6 +72,7 @@
 ### 갱신 이력
 
 - 2026-11-29 안건 1 최초 결정
+- 2026-12-12 S10 구현 반영 — 주입 항목 `now` → `timeoutMs`(시간 상한은 `AbortSignal.timeout` 이라 시계 주입이 필요 없다), DNS 실패는 `upstream` 으로 분류. S8 요청 헤더는 기존 집합에서 `Accept-Encoding`·`Connection` 만 뺐다(undici 가 스스로 정한다)
 
 ## 안건 2 — HTML 파서 라이브러리 (F18)
 
