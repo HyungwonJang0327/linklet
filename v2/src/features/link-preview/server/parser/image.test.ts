@@ -66,3 +66,50 @@ describe('extractImageUrl — 쓸 수 없는 후보는 건너뛴다 (P10)', () =
     expect(image('<p>이미지 없음</p>', HTTPS_PAGE)).toBeUndefined()
   })
 })
+
+describe('extractImageUrl — 범용 fallback 없음 (P9)', () => {
+  it('상품과 무관한 첫 이미지(로고·배너·추적 픽셀)는 쓰지 않는다', () => {
+    const html =
+      '<header><img src="/static/logo.png" alt="Example Shop"></header>' +
+      '<img src="/banners/summer-sale.jpg" alt="여름 세일" srcset="/banners/summer-sale@2x.jpg 2x">' +
+      '<img src="https://tracker.example.net/pixel.gif" width="1" height="1">'
+    expect(image(html, HTTPS_PAGE)).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'img[class*=product][class*=main] srcset',
+      '<img class="product-main" srcset="/p/s.jpg 300w, /p/l.jpg 900w" src="/p/s.jpg">',
+      '/p/l.jpg',
+    ],
+    [
+      'img[class*=product][class*=main] src',
+      '<img class="main product-photo" src="/p/main.jpg">',
+      '/p/main.jpg',
+    ],
+    [
+      'img[class*=product][class*=image] src',
+      '<img class="product_image_large" src="/p/image.jpg">',
+      '/p/image.jpg',
+    ],
+    ['img.product-image', '<img class="product-image" src="/p/pi.jpg">', '/p/pi.jpg'],
+    [
+      '.product-img img',
+      '<div class="product-img"><img src="/p/wrapped.jpg"></div>',
+      '/p/wrapped.jpg',
+    ],
+    [
+      'img[alt][src*=product]',
+      '<img alt="전기포트" src="/products/1001/main.jpg">',
+      '/products/1001/main.jpg',
+    ],
+  ])('상품 셀렉터는 그대로 쓴다 — %s', (_name, html, path) => {
+    const logo = '<img src="/static/logo.png" alt="logo">'
+    expect(image(logo + html, HTTPS_PAGE)).toBe(`https://shop.example.com${path}`)
+  })
+
+  it('메타 태그가 상품 셀렉터보다 우선한다', () => {
+    const html = `${og('/og.jpg')}<img class="product-image" src="/p/pi.jpg">`
+    expect(image(html, HTTPS_PAGE)).toBe('https://shop.example.com/og.jpg')
+  })
+})

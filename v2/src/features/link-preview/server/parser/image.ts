@@ -28,9 +28,9 @@ function resolveImageUrl(candidate: string, pageUrl: string): string | null {
 }
 
 /**
- * 후보 순서: 메타 태그 → 상품 셀렉터 → 범용 fallback(첫 `img[alt]`, 첫 `img`).
- * 쓸 수 없는 후보(빈 값·http(s) 가 아닌 URL)는 건너뛰고 다음 후보를 본다.
- * 범용 fallback 은 로고·배너를 집을 수 있다(결함 10 — P9 에서 없앤다).
+ * 후보 순서: 메타 태그 → 상품 셀렉터. 쓸 수 없는 후보(빈 값·http(s) 가 아닌 URL)는 건너뛰고 다음 후보를 본다.
+ * 여기서 못 찾으면 이미지는 없는 것이다 — "페이지의 첫 `<img>`" 같은 범용 fallback 은 두지 않는다
+ * (decisions/link-preview.md P9: 로고·배너·추적 픽셀을 집는다. 틀린 이미지는 없는 것보다 나쁘다).
  */
 export function extractImageUrl($: Dom, pageUrl: string): string | undefined {
   const candidates: ReadonlyArray<string | undefined> = [
@@ -47,9 +47,6 @@ export function extractImageUrl($: Dom, pageUrl: string): string | undefined {
     $('img.product-image').first().attr('src'),
     $('.product-img img').first().attr('src'),
     $('img[alt][src*="product"]').first().attr('src'),
-    bestFromSrcset($('img[alt]').first()),
-    $('img[alt]').first().attr('src'),
-    $('img').first().attr('src'),
   ]
 
   for (const candidate of candidates) {
