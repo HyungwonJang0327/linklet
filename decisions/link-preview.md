@@ -249,6 +249,7 @@
 ### 갱신 이력
 
 - 2026-12-12 안건 4 최초 결정. tech-stack 의 "Postgres 자체 구현" 기각을 `/api/link-previews` 한 경로에 한해 변경
+- 2026-12-12 R3 구현 확정 — 테이블 `request_rate_limits`(모델 `RequestRateLimit`: `key` unique · `windowStart` · `count`, PK 는 UUID v7 을 `node:crypto` `randomUUIDv7` 로 생성). 인터페이스 `shared/lib/rate-limit`, 구현 `server/rate-limiter`. R2 의 `Retry-After` 는 `AppError` 의 `retryAfterSeconds` → 응답 헬퍼. 남은 초는 [1, 창 길이] 로 보정
 
 ## 안건 5 — 대상 사이트 요청 실패 로그 (서비스)
 
