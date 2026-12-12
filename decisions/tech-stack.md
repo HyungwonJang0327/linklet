@@ -16,7 +16,7 @@
 | 서버 상태 | TanStack Query | 5.x |
 | 스타일 | Tailwind CSS | 4.x |
 | 이미지 저장소 | Cloudflare R2 (S3 호환, AWS SDK 사용) | — |
-| 요청 빈도 제한 | Vercel WAF 규칙 1개(링크 미리보기 API — `url-design.md` 에서 `/api/link-previews`) + Better Auth 내장 제한(DB 저장) | — |
+| 요청 빈도 제한 | Vercel WAF 규칙 1개(링크 미리보기 API — `url-design.md` 에서 `/api/link-previews`) + Better Auth 내장 제한(DB 저장) + `/api/link-previews` 사용자별 코드 측 제한(Postgres 카운터, `link-preview.md` 안건 4) | — |
 | 단위 테스트 | Vitest | 최신 메이저 |
 | E2E | Playwright | 1.63.x |
 | 에러 모니터링 | Sentry Developer 무료 플랜 (`decisions/error-handling.md` E5) | @sentry/nextjs 11.x |
@@ -73,7 +73,7 @@
 
 ### Vercel WAF + Better Auth 내장 제한
 - 이유: 추가 서비스 없이 무료. WAF Hobby는 규칙 1개(10초~10분 고정 창, IP 기준) → 외부 fetch를 유발하는 `/api/metadata` 에 사용. 인증 경로는 Better Auth 제한(DB 저장)
-- 기각: Upstash Redis — 무료(월 50만 명령)지만 서비스 하나 추가. 트래픽 증가 시 도입 / Postgres 자체 구현 — 요청마다 DB 왕복·Neon 컴퓨트 소모 / 인메모리 — 서버리스에서 무효(AUDIT M4)
+- 기각: Upstash Redis — 무료(월 50만 명령)지만 서비스 하나 추가. 트래픽 증가 시 도입 / Postgres 자체 구현 — 요청마다 DB 왕복·Neon 컴퓨트 소모(**2026-12-12 변경**: `/api/link-previews` 한 경로에 한해 채택 — 로그인 필수라 이미 세션 조회로 DB 를 다녀오고 추가는 쿼리 1회. 그 밖의 경로에는 여전히 두지 않는다, `link-preview.md` R1·R3) / 인메모리 — 서버리스에서 무효(AUDIT M4)
 - 출처: https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting, https://www.better-auth.com/docs/concepts/rate-limit
 
 ### pnpm 10
@@ -119,3 +119,4 @@
   - 시크릿 스캔: gitleaks — pre-commit(`.githooks/pre-commit`, `core.hooksPath`) + CI(gitleaks-action v3). 의존성 추가 없음
 - 2026-11-14 ORM 어댑터 `@prisma/adapter-neon` → `@prisma/adapter-pg` 로 변경 (사용자: 추천안 — 로컬·CI·운영 한 어댑터. 기각: 환경별 분기 / 로컬 wsproxy)
 - 2026-11-23 Better Auth 구현 결정 4건 (사용자: 전부 추천안 — 세션 3일 유지·baseURL 하나·select_account·cookieCache 끔) + security-reviewer 요구 반영(시크릿 32자·운영 https)
+- 2026-12-12 요청 빈도 제한에 `/api/link-previews` 사용자별 코드 측 제한 추가 — "Postgres 자체 구현" 기각을 이 한 경로에 한해 변경 (사용자: A2·B2, `link-preview.md` 안건 4)
