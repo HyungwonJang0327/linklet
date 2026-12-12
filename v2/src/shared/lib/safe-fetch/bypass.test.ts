@@ -431,16 +431,45 @@ describe('우회 시도 — 시간', () => {
   })
 })
 
-// 결정 S1 목록에 없는 특수 범위 — 지금은 통과한다(2026-12-12 실측). 막을지는 security-reviewer 검토 뒤 사용자가 정한다
-// (todo/security-reviewer-todo.md). 정해지면 todo 를 실제 테스트로 바꾼다. 통과하는 것을 "정답" 으로 고정하지 않으려고 todo 로만 둔다.
-describe('S1 밖 특수 범위 (결정 대기)', () => {
-  it.todo('IPv4-compatible `::/96` — `[::127.0.0.1]`·`[::10.0.0.1]`·`[::a9fe:a9fe]`')
-  it.todo('6to4 `2002::/16` — `[2002:7f00:1::]`(127.0.0.1 내장)·`[2002:a9fe:a9fe::]`')
-  it.todo('Teredo `2001::/32`')
-  it.todo('로컬 NAT64 `64:ff9b:1::/48` — `[64:ff9b:1::7f00:1]`')
-  it.todo('IPv4-translated `::ffff:0:0/96` — `[::ffff:0:7f00:1]`')
-  it.todo('폐기된 site-local `fec0::/10`')
-  it.todo('discard `100::/64` · 6to4 릴레이 `192.88.99.0/24`')
+describe('우회 시도 — IPv4 를 품은 IPv6·폐기된 범위 (S1 갱신 2026-12-12)', () => {
+  it.each([
+    ['IPv4-compatible 루프백', 'http://[::127.0.0.1]/'],
+    ['IPv4-compatible 사설', 'http://[::10.0.0.1]/'],
+    ['IPv4-compatible 메타데이터', 'http://[::a9fe:a9fe]/latest/meta-data/'],
+    ['6to4 루프백', 'http://[2002:7f00:1::]/'],
+    ['6to4 메타데이터', 'http://[2002:a9fe:a9fe::]/'],
+    ['Teredo', 'http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/'],
+    ['로컬 NAT64 루프백', 'http://[64:ff9b:1::7f00:1]/'],
+    ['NAT64 메타데이터', 'http://[64:ff9b::a9fe:a9fe]/'],
+    ['IPv4-translated 루프백', 'http://[::ffff:0:7f00:1]/'],
+    ['site-local', 'http://[fec0::1]/'],
+    ['discard', 'http://[100::1]/'],
+    ['6to4 릴레이', 'http://192.88.99.1/'],
+  ])('%s — %s', async (_name, input) => {
+    await expectBlockedBeforeAnyRequest(input)
+  })
+
+  it.each<[string, { address: string; family: number }]>([
+    ['IPv4-compatible', { address: '::127.0.0.1', family: 6 }],
+    ['6to4', { address: '2002:a00:5::1', family: 6 }],
+    ['로컬 NAT64', { address: '64:ff9b:1::a00:5', family: 6 }],
+    ['site-local', { address: 'fec0::5', family: 6 }],
+  ])('공개 이름이 %s 주소로 해석되면 막는다', async (_name, answer) => {
+    await expectBlockedBeforeAnyRequest(
+      'https://attacker.example.com/',
+      vi.fn<HostLookup>(async () => [PUBLIC, answer]),
+    )
+  })
+
+  it('리다이렉트로 보내도 따라가지 않는다', async () => {
+    const fetch = fetchSequence(redirectTo('http://[2002:7f00:1::]/'))
+    const result = await safeFetchHtml('https://shop.example.com/', {
+      fetch,
+      lookup: publicLookup(),
+    })
+    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('공개 주소는 통과한다 (과잉 차단 확인)', () => {
