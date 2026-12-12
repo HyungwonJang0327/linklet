@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { Dom } from './dom'
+import { type Dom, itempropValue } from './dom'
 import { extractPriceFromJsonLd } from './json-ld'
 
 // 가격 추출 — 기존 `extractPrice`·`cleanPriceText` 이식. 순서: JSON-LD → 메타 태그 → 셀렉터 → data-price 속성.
@@ -88,8 +88,9 @@ export function extractPrice($: Dom): string | undefined {
   for (const selector of PRICE_SELECTORS) {
     const element = $(selector).first()
     if (element.length > 0) {
-      // `<meta itemprop="price" content>` 처럼 텍스트가 없는 요소는 넘어간다(결함 6)
-      const text = element.text().trim()
+      // microdata 는 값이 `content` 속성에 있을 수 있다(P5)
+      const raw = selector.startsWith('[itemprop') ? itempropValue(element) : element.text()
+      const text = raw.trim()
       if (text && /[0-9]/.test(text)) return cleanPriceText(text)
     }
   }

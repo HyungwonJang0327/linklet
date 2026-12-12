@@ -34,3 +34,61 @@ describe('parseLinkPreview — siteName (P7)', () => {
     expect(parseLinkPreview(page(''), URL).siteName).toBe('shop.example.com')
   })
 })
+
+describe('parseLinkPreview — microdata content 속성 (P5)', () => {
+  const body = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
+
+  it('itemprop 요소는 content 속성을 텍스트보다 먼저 읽는다', () => {
+    const result = parseLinkPreview(
+      body(
+        '<meta itemprop="name" content="속성 이름">' +
+          '<meta itemprop="description" content="속성 설명">' +
+          '<meta itemprop="price" content="12000">',
+      ),
+      URL,
+    )
+    expect(result).toMatchObject({ title: '속성 이름', description: '속성 설명', price: '12000' })
+  })
+
+  it('content 가 없으면 텍스트를 읽는다', () => {
+    const result = parseLinkPreview(
+      body(
+        '<h2 itemprop="name"> 텍스트 이름 </h2>' +
+          '<p itemprop="description">텍스트\n 설명</p>' +
+          '<span itemprop="price">₩45,000</span>',
+      ),
+      URL,
+    )
+    expect(result).toMatchObject({
+      title: '텍스트 이름',
+      description: '텍스트 설명',
+      price: '₩45,000',
+    })
+  })
+
+  it('content 가 빈 값이면 텍스트로 넘어간다', () => {
+    const result = parseLinkPreview(body('<span itemprop="price" content="">9,900원</span>'), URL)
+    expect(result.price).toBe('9,900')
+  })
+
+  it('itemprop price 가 data-price 속성보다 우선한다', () => {
+    const result = parseLinkPreview(
+      body('<meta itemprop="price" content="12000"><button data-price="99999"></button>'),
+      URL,
+    )
+    expect(result.price).toBe('12000')
+  })
+
+  it('lowPrice·highPrice 도 content 를 읽는다', () => {
+    const result = parseLinkPreview(
+      body('<meta itemprop="lowPrice" content="5000"><meta itemprop="highPrice" content="8000">'),
+      URL,
+    )
+    expect(result.price).toBe('5000')
+  })
+
+  it('숫자가 없는 content 는 가격으로 쓰지 않는다', () => {
+    const result = parseLinkPreview(body('<meta itemprop="price" content="문의">'), URL)
+    expect(result.price).toBeUndefined()
+  })
+})

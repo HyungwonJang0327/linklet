@@ -2,6 +2,7 @@ import 'server-only'
 
 import { load } from 'cheerio'
 
+import { itempropValue } from './dom'
 import { extractImageUrl } from './image'
 import { extractPrice } from './price'
 import { cleanText } from './text'
@@ -31,7 +32,7 @@ export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
     $('meta[property="og:title"]').attr('content') ||
     $('meta[name="twitter:title"]').attr('content') ||
     $('meta[name="title"]').attr('content') ||
-    $('[itemprop="name"]').first().text() ||
+    itempropValue($('[itemprop="name"]').first()) ||
     $('h1[class*="product"]').first().text() ||
     $('h1[class*="title"]').first().text() ||
     $('title').text() ||
@@ -44,7 +45,7 @@ export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
     $('meta[property="og:description"]').attr('content') ||
     $('meta[name="twitter:description"]').attr('content') ||
     $('meta[name="description"]').attr('content') ||
-    $('[itemprop="description"]').first().text() ||
+    itempropValue($('[itemprop="description"]').first()) ||
     $('.product-description').first().text() ||
     undefined
 
