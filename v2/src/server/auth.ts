@@ -42,6 +42,16 @@ const DAY_SECONDS = 60 * 60 * 24
  */
 export const AUTH_RATE_LIMIT = { storage: 'database' } as const
 
+/**
+ * 요청 빈도 제한의 클라이언트 IP — decisions/link-preview.md R8 (security-reviewer 2026-12-12 M-2).
+ * - Better Auth 기본값과 같은 `x-forwarded-for` 를 **이유와 함께 명시**한다: Vercel 은 이 헤더를 덮어쓰고 외부 값을 전달하지 않는다(위조 방지)
+ * - Better Auth 는 주소가 정확히 1개일 때만 믿는다. 없거나 여러 개면 IP 를 모르고, 운영에서는 경로마다 **전 사용자 공유 버킷**이 된다
+ *   (`/sign-in*` 10 초 3 회면 로그인 전역 잠금) — 그 경고는 logger 연결에서 Sentry 로 올린다
+ * - `x-vercel-forwarded-for` 는 쓰지 않는다: 클라이언트 값을 덮어쓴다는 문서가 없어, 위조되면 제한이 무력화된다(R8 기각)
+ * - Vercel 앞에 프록시를 두면 `trustedProxies` 와 함께 다시 정한다
+ */
+export const AUTH_IP_ADDRESS = { ipAddressHeaders: ['x-forwarded-for'] }
+
 export const auth = betterAuth({
   baseURL: env.NEXT_PUBLIC_APP_URL,
   secret: env.BETTER_AUTH_SECRET,
@@ -60,6 +70,7 @@ export const auth = betterAuth({
   },
   advanced: {
     database: { generateId: false },
+    ipAddress: AUTH_IP_ADDRESS,
   },
   rateLimit: AUTH_RATE_LIMIT,
   telemetry: { enabled: false },

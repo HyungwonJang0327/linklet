@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { canConnect } from '../../prisma/lib/tcp-probe.mts'
 
-import type { AUTH_RATE_LIMIT as AuthRateLimit } from './auth'
+import type { AUTH_IP_ADDRESS as AuthIpAddress, AUTH_RATE_LIMIT as AuthRateLimit } from './auth'
 import type { db as Db } from './db'
 
 // FEATURES F12 통합 — Better Auth 요청 빈도 제한이 실제 테스트 DB 의 `rate_limits` 테이블로 동작하는지(decisions/link-preview.md R5).
@@ -34,7 +34,8 @@ describe.skipIf(!reachable)(
     beforeAll(async () => {
       ;({ db } = await import('./db'))
       ;({ resetTestDatabase } = await import('./test-db'))
-      const { AUTH_RATE_LIMIT } = (await import('./auth')) as {
+      const { AUTH_IP_ADDRESS, AUTH_RATE_LIMIT } = (await import('./auth')) as {
+        AUTH_IP_ADDRESS: typeof AuthIpAddress
         AUTH_RATE_LIMIT: typeof AuthRateLimit
       }
       const instance = betterAuth({
@@ -44,7 +45,7 @@ describe.skipIf(!reachable)(
         socialProviders: {
           google: { clientId: 'test-client-id', clientSecret: 'test-client-secret' },
         },
-        advanced: { database: { generateId: false } },
+        advanced: { database: { generateId: false }, ipAddress: AUTH_IP_ADDRESS },
         telemetry: { enabled: false },
         logger: { disabled: true },
         rateLimit: { ...AUTH_RATE_LIMIT, enabled: true },
@@ -60,14 +61,23 @@ describe.skipIf(!reachable)(
       await db.$disconnect()
     })
 
-    function signIn(ip: string = CLIENT_IP): Promise<Response> {
+    function signIn(
+      ip: string = CLIENT_IP,
+      headers: Record<string, string> = { 'x-forwarded-for': ip },
+    ): Promise<Response> {
       return handler(
         new Request(`${BASE_URL}/api/auth/sign-in/social`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+          headers: { 'content-type': 'application/json', ...headers },
           body: JSON.stringify({ provider: 'google', callbackURL: '/' }),
         }),
       )
+    }
+
+    /** 카운터 행 키의 IP 부분 (`{ip}|{path}`) */
+    async function countedIps(): Promise<string[]> {
+      const rows = await db.rateLimit.findMany()
+      return rows.map((row) => row.key.split('|')[0] ?? '')
     }
 
     it('창 안에서 허용 횟수까지는 통과하고 rate_limits 에 한 행으로 센다', async () => {
@@ -110,6 +120,23 @@ describe.skipIf(!reachable)(
 
       expect((await signIn('198.51.100.20')).status).toBe(200)
       expect(await db.rateLimit.count()).toBe(2)
+    })
+
+    // R8 — 헤더 판정. 이 프로세스는 NODE_ENV=test 라 IP 를 모르면 Better Auth 가 127.0.0.1 로 대신한다
+    // (운영의 공유 버킷 `no-trusted-ip` 는 auth-ip-production.integration.test.ts)
+    it('x-forwarded-for 의 주소 1개를 IP 로 쓴다', async () => {
+      await signIn()
+      expect(await countedIps()).toEqual([CLIENT_IP])
+    })
+
+    it('x-forwarded-for 에 주소가 여러 개면 어느 것도 믿지 않는다 — 앞쪽은 위조할 수 있다', async () => {
+      await signIn(CLIENT_IP, { 'x-forwarded-for': `${CLIENT_IP}, 198.51.100.20` })
+      expect(await countedIps()).toEqual(['127.0.0.1'])
+    })
+
+    it('다른 헤더(x-real-ip·x-vercel-forwarded-for)는 읽지 않는다', async () => {
+      await signIn(CLIENT_IP, { 'x-real-ip': CLIENT_IP, 'x-vercel-forwarded-for': CLIENT_IP })
+      expect(await countedIps()).toEqual(['127.0.0.1'])
     })
 
     it('창이 지난 카운터는 다시 1 부터 센다', async () => {
