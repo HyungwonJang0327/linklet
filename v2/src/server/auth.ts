@@ -7,6 +7,7 @@ import { admin } from 'better-auth/plugins'
 
 import { env } from '@/shared/config/env'
 
+import { createAuthLog } from './auth-logger'
 import { db } from './db'
 import { logger } from './logger'
 
@@ -78,11 +79,8 @@ export const auth = betterAuth({
   logger: {
     disableColors: true,
     level: 'warn',
-    log: (level, message) => {
-      if (level === 'error') logger.error('auth.sdk', { message })
-      else if (level === 'warn') logger.warn('auth.sdk', { message })
-      else logger.info('auth.sdk', { message })
-    },
+    // 클라이언트 IP 실패 경고만 Sentry 로(R8), 나머지는 auth.sdk 한 줄 — server/auth-logger
+    log: createAuthLog(logger),
   },
   plugins: [admin(), nextCookies()],
 })
