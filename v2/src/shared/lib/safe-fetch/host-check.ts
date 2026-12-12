@@ -1,0 +1,117 @@
+import 'server-only'
+
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+
+import { isBlockedIp } from './ip-policy'
+
+// safe-fetch URL·호스트 검사 — 요청을 보내기 전에 "이 URL 로 접속해도 되는가" 를 판정한다.
+// 근거: decisions/link-preview.md 안건 1 S2(프로토콜·userinfo·호스트명·포트) · S3(DNS 해석 결과 전부 검사).
+// 리다이렉트 hop 마다 다시 호출된다(S4). 네트워크는 lookup 하나뿐이고 주입할 수 있어 테스트는 DNS 없이 돈다.
+
+export type ResolvedAddress = { readonly address: string; readonly family: 4 | 6 }
+
+/** `dns.promises.lookup(hostname, { all: true })` 와 같은 모양 — 테스트에서 주입한다 */
+export type HostLookup = (
+  hostname: string,
+  options: { all: true },
+) => Promise<ReadonlyArray<{ address: string; family: number }>>
+
+/**
+ * - `blocked`: 정책상 접속하지 않는다. **어느 규칙에 걸렸는지는 담지 않는다**(S10 — 내부망 탐지 힌트)
+ * - `unresolved`: DNS 가 주소를 주지 않았다(없는 도메인·해석 실패). 정책 위반이 아니라 대상 쪽 실패
+ */
+export type HostCheckResult =
+  | {
+      readonly ok: true
+      readonly url: URL
+      /** 검사를 통과한 주소 전부 — fetch 는 이 주소로만 접속한다(S3 접속 고정) */
+      readonly addresses: ReadonlyArray<ResolvedAddress>
+    }
+  | { readonly ok: false; readonly reason: 'blocked' | 'unresolved' }
+
+const ALLOWED_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:'])
+/** `URL.port` 는 스킴 기본 포트면 빈 문자열이다 */
+const ALLOWED_PORTS: ReadonlySet<string> = new Set(['', '80', '443'])
+/** 이 이름 자체와 그 하위 이름을 전부 거부한다 */
+const BLOCKED_HOST_SUFFIXES: ReadonlyArray<string> = ['localhost', 'local', 'internal', 'arpa']
+
+/** `dns.promises.lookup` 은 오버로드라 옵션을 고정한 함수로 감싼다 — OS `getaddrinfo`, 주소 전부 */
+const systemLookup: HostLookup = (hostname) => dnsLookup(hostname, { all: true })
+
+const BLOCKED: HostCheckResult = { ok: false, reason: 'blocked' }
+const UNRESOLVED: HostCheckResult = { ok: false, reason: 'unresolved' }
+
+function parseUrl(input: string | URL): URL | null {
+  if (input instanceof URL) return input
+  try {
+    return new URL(input)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * URL 의 호스트를 검사용 이름으로 바꾼다. 쓸 수 없는 이름이면 null.
+ * `new URL()` 이 이미 소문자화·퓨니코드·IPv4 진수 표기 정규화(`0x7f000001` → `127.0.0.1`)를 끝낸 값을 받는다.
+ */
+function normalizeHostname(urlHostname: string): string | null {
+  // IPv6 는 대괄호로 싸여 온다
+  if (urlHostname.startsWith('[') && urlHostname.endsWith(']')) return urlHostname.slice(1, -1)
+
+  // 후행 점(루트) 하나는 같은 호스트다 — `localhost.` 로 이름 규칙을 피하지 못하게 떼고 본다
+  const hostname = urlHostname.endsWith('.') ? urlHostname.slice(0, -1) : urlHostname
+  // 빈 이름·빈 라벨(`a..b`, `localhost..`)은 정상 호스트명이 아니다
+  if (hostname === '' || hostname.split('.').includes('')) return null
+  return hostname
+}
+
+function hasBlockedSuffix(hostname: string): boolean {
+  return BLOCKED_HOST_SUFFIXES.some(
+    (suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`),
+  )
+}
+
+/**
+ * URL 이 safe-fetch 정책을 통과하는지 검사하고, 통과하면 접속할 주소 목록을 돌려준다.
+ * throw 하지 않는다 — lookup 실패도 결과(`unresolved`)로 돌려준다.
+ */
+export async function checkHost(
+  input: string | URL,
+  deps: { lookup?: HostLookup } = {},
+): Promise<HostCheckResult> {
+  const url = parseUrl(input)
+  if (url === null) return BLOCKED
+  if (!ALLOWED_PROTOCOLS.has(url.protocol)) return BLOCKED
+  if (url.username !== '' || url.password !== '') return BLOCKED
+  if (!ALLOWED_PORTS.has(url.port)) return BLOCKED
+
+  const hostname = normalizeHostname(url.hostname)
+  if (hostname === null) return BLOCKED
+
+  // 숫자 IP 는 DNS 를 거치지 않고 바로 판정한다
+  const version = isIP(hostname)
+  if (version !== 0) {
+    if (isBlockedIp(hostname)) return BLOCKED
+    return { ok: true, url, addresses: [{ address: hostname, family: version === 4 ? 4 : 6 }] }
+  }
+
+  if (hasBlockedSuffix(hostname)) return BLOCKED
+
+  const lookup = deps.lookup ?? systemLookup
+  let resolved: ReadonlyArray<{ address: string; family: number }>
+  try {
+    resolved = await lookup(hostname, { all: true })
+  } catch {
+    return UNRESOLVED
+  }
+  if (resolved.length === 0) return UNRESOLVED
+
+  // 하나라도 막힌 주소면 전체를 막는다 — 공개 주소와 사설 주소를 같이 돌려주는 DNS 로 우회하지 못하게
+  const addresses: ResolvedAddress[] = []
+  for (const { address, family } of resolved) {
+    if (isBlockedIp(address)) return BLOCKED
+    addresses.push({ address, family: family === 6 ? 6 : 4 })
+  }
+  return { ok: true, url, addresses }
+}
