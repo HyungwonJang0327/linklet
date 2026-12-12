@@ -1,32 +1,13 @@
 import 'server-only'
 
 import type { Dom, Selection } from './dom'
+import { pickLargestFromSrcset } from './srcset'
 
-// 대표 이미지 추출 — 기존 파서의 이미지 후보 순서·`extractBestImageFromSrcset`·`resolveUrl` 이식.
+// 대표 이미지 추출 — 후보 순서는 기존 파서 그대로. srcset 선택은 ./srcset(P11), URL 해석은 아래(P10).
 
-/**
- * `srcset` 에서 디스크립터 숫자가 가장 큰 후보를 고른다.
- * `300w` 와 `2x` 를 같은 수로 비교한다(결함 12 — link-preview P11 에서 고친다).
- */
+/** 요소의 `srcset` 에서 가장 큰 후보 */
 function bestFromSrcset(element: Selection): string | undefined {
-  if (element.length === 0) return undefined
-
-  const srcset = element.attr('srcset')
-  if (!srcset) return undefined
-
-  const sources = srcset.split(',').map((source) => {
-    const parts = source.trim().split(/\s+/)
-    const url = parts[0]
-    const descriptor = parts[1]
-    if (descriptor !== undefined) {
-      const value = parseFloat(descriptor)
-      return { url, value: Number.isNaN(value) ? 1 : value }
-    }
-    return { url, value: 1 }
-  })
-
-  sources.sort((a, b) => b.value - a.value)
-  return sources[0]?.url
+  return pickLargestFromSrcset(element.attr('srcset'))
 }
 
 /**
