@@ -120,3 +120,68 @@
 ### 갱신 이력
 
 - 2026-11-29 안건 2 최초 결정
+
+## 안건 3 — 기존 파서 결함 16개 처리 (F18)
+
+> 결함 번호는 `v2/src/features/link-preview/server/__fixtures__/README.md` "기존 파서에서 관찰한 결함" 의 번호다.
+
+### 결정
+
+원칙: **살리는 것은 셀렉터와 우선순위(도메인 노하우)이고 결함은 살리지 않는다.** 16개 전부 고치거나 이미 다른 결정으로 해결됐다. 고치는 항목마다 코드 커밋 + fixture 정답 갱신 커밋을 쌍으로 남기고, 정답 갱신 커밋 메시지에 아래 번호(P1~P11)를 적는다.
+
+| # | 결함 | 결정 |
+|---|---|---|
+| P1 | 1·2·4 가격 형식·`원` 소실·유럽식 콤마 | 파서 출력을 `{ price, currency }` 로 분리한다(data-model D5). **통화**: ISO 4217 코드(JSON-LD `priceCurrency`·`product:price:currency`, 대문자 3글자)는 그대로 / `원`·`₩` → `KRW` / `€` → `EUR` / `£` → `GBP` / **`$` → `USD`, `¥` → `JPY` 로 가정** / 기호·코드가 없으면 `currency: null`. **숫자**: 천 단위 구분자를 뺀 Decimal 문자열. `,` 와 `.` 이 둘 다 있으면 뒤에 오는 것이 소수점, 하나만 있으면 뒤 자릿수가 정확히 2 일 때만 소수점(`19,99` → `19.99`, `29,900` → `29900`, `1,299.50` → `1299.50`). 숫자를 못 읽으면 `price`·`currency` 둘 다 null |
+| P2 | (P1 에 따른 D5 갱신) 통화를 못 정한 가격 | **숫자는 살리고 `currency` 만 null** — `data-price="12000"`, 숫자와 `원` 이 다른 요소에 있는 한국 쇼핑몰 패턴에서 가격을 버리지 않는다. data-model D5 의 "못 정하면 둘 다 null" 을 "숫자를 못 정하면 둘 다 null, 통화만 못 정하면 `currency` 만 null" 로 바꾼다(컬럼은 이미 각각 nullable — 스키마 변경 없음) |
+| P3 | 3 가격 범위 | **첫 값(최저가)** 을 쓴다 — `₩45,000 ~ ₩52,000` → `45000`·`KRW`. JSON-LD `AggregateOffer` 는 `lowPrice` 를 같은 규칙으로 읽는다(기존에는 못 읽었다) |
+| P4 | 5 JSON-LD `@graph` 미지원 | 루트 배열과 같은 방식으로 `@graph` 배열 안도 순회해 `Product`·`Offer` 를 찾는다 |
+| P5 | 6 microdata `content` 무시 | `[itemprop=…]` 은 **`content` 속성 → 텍스트** 순으로 읽는다(가격·설명·이름. 이미지는 기존대로 `content`) |
+| P6 | 7 엔티티 이중 디코드 | `cleanText` 의 수동 엔티티 치환(`&amp;`·`&lt;`·`&gt;`·`&quot;`·`&#39;`·`&nbsp;`)을 없앤다. cheerio 가 한 번 디코드한 값이 최종이다. 공백 정리(연속 공백·줄바꿈·NBSP → 공백 하나, trim)는 유지 |
+| P7 | 8 siteName 미정리 | siteName 에도 P6 의 공백 정리를 적용한다. `twitter:site`(계정 핸들)는 후보에서 **제외** — `og:site_name` → `application-name` → 호스트명 |
+| P8 | 9 빈 결과 | 제목·설명·이미지가 전부 없어도 **`200 { data }`** — `title`·`description`·`imageUrl`·`price`·`currency` 는 `null`, `url`·`siteName` 은 채운다. "자동으로 못 채움" 은 화면이 null 로 판별해 직접 입력을 안내한다. 같은 URL 재요청(3회)은 안건 1 S6 으로 이미 없다 |
+| P9 | 10 이미지 선택이 우연 | 메타 태그(`og:image`·`og:image:secure_url`·`twitter:image`·`twitter:image:src`·`[itemprop="image"]`·`link[rel="image_src"]`)와 **상품 셀렉터**(`img[class*="product"]…`·`img.product-image`·`.product-img img`·`img[alt][src*="product"]`)까지만 쓴다. 범용 fallback 2개 — **첫 `img[alt]`(srcset·src), 첫 `img`** — 는 제거. 못 찾으면 `imageUrl: null` |
+| P10 | 11 프로토콜 상대 경로 `https:` 고정 | 이미지 URL 은 전부 `new URL(src, pageUrl)` 로 해석한다(`//host`·`/path`·상대 경로 한 규칙. `pageUrl` 은 safe-fetch 의 `finalUrl`). 해석 결과가 `http:`·`https:` 가 아니면(`data:`·`blob:` 등) 그 후보는 건너뛰고 다음 후보로 |
+| P11 | 12 srcset 비교 | `w` 디스크립터끼리, `x` 디스크립터끼리만 비교한다. `w` 후보가 하나라도 있으면 `w` 최대, 없으면 `x` 최대, 디스크립터가 없으면 `1x`. 고른 후보는 P10 으로 해석 |
+| — | 13 Content-Type · 14 재시도 · 15 SSRF 검사 중복 | 안건 1 로 해결(S7 · S6 · S1~S4). 파서는 네트워크를 모른다(H3) |
+| — | 16 응답 모양 | `decisions/api-response.md` 로 해결. `LinkPreviewDto { url, title, description, imageUrl, siteName, price, currency }` — 값이 없으면 `null`, 키 생략 없음 |
+
+### 확인한 사실 (2026-12-12)
+
+① 기존 파서(`lib/services/url-metadata.ts`) 코드 확인 — 이미지 후보 16단계 중 마지막 3단계가 `extractBestImageFromSrcset($('img[alt]').first())`·`$('img[alt]').first().attr('src')`·`$('img').first().attr('src')`(P9 제거 대상). `resolveUrl` 은 `//` 를 `'https:' +` 로 붙인다(P10). `cleanPriceText` 정규식은 `[₩$€£¥¢]` 만 통화로 본다(P1). `extractPriceFromJsonLd` 는 루트 배열·`Product.offers`(배열이면 첫 원소)·`Offer` 만 본다(P3·P4). siteName 은 `cleanText` 를 거치지 않는다(P7)
+② fixture 12쌍 중 P9 로 결과가 바뀌는 것은 없다 — `coupang-like` 의 이미지는 `img[alt][src*="product"]`(상품 셀렉터, 유지)에서 나온다
+③ `WishlistItem.price Decimal? @db.Decimal(14,2)`·`currency String? @db.Char(3)` 은 각각 nullable(data-model D5) — P2 는 스키마 변경이 아니다
+
+### 이유
+
+- F18 이 "유지" 인 근거는 쇼핑몰 셀렉터·추출 우선순위다. 결함까지 옮길 이유가 없고, v2 는 코드를 새로 쓰므로 고치는 비용이 따로 들지 않는다. fixture 가 있어 "의도한 변경" 과 "회귀" 를 정답 갱신 커밋으로 구분할 수 있다
+- (P8) 자동 채움이 실패해도 사용자는 직접 입력해 아이템을 추가할 수 있어야 한다. 대상 사이트는 정상 응답했으므로 에러가 아니고, "일부만 추출" 과 같은 흐름으로 처리하는 편이 화면 분기가 하나로 준다
+- (P3) 위시리스트의 가격은 "대략 얼마" 를 보여주는 값이고 폼에서 고칠 수 있다
+- (P9) 첫 `img` 는 로고·배너·추적 픽셀인 경우가 많다. 틀린 이미지는 없는 것보다 나쁘다(공유 페이지에 그대로 노출). 없으면 직접 올린다(F20)
+- (P1·P2) 통화를 엄격하게 요구하면 한국 쇼핑몰에서 가장 흔한 "숫자만 있는 가격" 이 전부 사라진다. `$`·`¥` 는 틀릴 수 있지만 다수 사례에 맞고 사용자가 고칠 수 있다
+
+### 기각된 대안
+
+- (P8) `404 NOT_FOUND` — 링크가 없는 것처럼 읽힌다. api-response R4 의 404 는 저장된 리소스용. "제목만 없음" 과의 경계가 인위적
+- (P8) `502 UPSTREAM_FAILED` — 대상 사이트는 성공했다. 재시도 대상 코드라 화면이 다시 시도를 권하게 되는데 결과는 같다
+- (P3) 범위면 `null` — 옵션 상품이 전부 가격 없음
+- (P3) 범위 둘 다 저장(`priceMax`) — D5 변경·마이그레이션·표시 규칙까지 범위가 커진다
+- (P9) 기존 fallback 전부 유지 — 엉뚱한 이미지 노출
+- (P9) 메타 태그만 — OG 없는 쇼핑몰에서 이미지를 못 뽑는다. "유지" 의 근거인 셀렉터를 버린다
+- (P1) 모호한 기호(`$`·`¥`)는 통화 null — 해외 쇼핑몰 대부분이 통화 없음이 된다
+- (P2) D5 그대로(둘 다 null) — 숫자만 있는 가격이 전부 사라진다
+- 페이지 문맥(`.kr` 도메인·`<html lang>`·`og:locale`)으로 통화 추정 — 규칙이 늘고 틀렸을 때 설명하기 어렵다. 확장 지점으로만 남긴다
+
+### 확장 지점
+
+- JSON-LD `Product.image` 를 이미지 후보로 추가(새 동작 — fixture 를 먼저 추가한 뒤)
+- 통화 추정 강화: `$`·`¥`·기호 없음에 페이지 문맥을 쓰려면 P1 표에 규칙 행을 추가한다. 변환은 가격 모듈 한 곳
+- 통화가 null 인 가격의 화면 표시(숫자만 / 통화 선택 입력)는 F19 화면에서 정한다
+- JSON-LD `@type` 이 배열(`["Product", …]`)인 경우, `<base href>` 는 필요해지면 fixture 추가 후 지원
+
+### 결정일
+
+2026-12-12 (사용자: 추천대로 — 빈 결과 200·범위 첫 값·범용 이미지 fallback 제거·통화 가정 + 숫자 유지)
+
+### 갱신 이력
+
+- 2026-12-12 안건 3 최초 결정
