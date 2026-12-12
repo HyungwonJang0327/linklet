@@ -5,7 +5,8 @@
     "title": "Salt &amp; Pepper Mill Set \"Classic\" '24",
     "description": "Two-piece set. Adjustable grind. Ships in 2 days.",
     "imageUrl": "https://cdn.example-shop.test/images/mill%20set.jpg",
-    "price": "$1,299.50",
+    "price": "1299.50",
+    "currency": "USD",
     "siteName": "Example Shop US"
   }
 }

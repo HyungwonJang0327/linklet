@@ -5,7 +5,8 @@
     "title": "Ceramic Pour-Over Dripper",
     "description": "Hand-glazed ceramic dripper for 1–2 cups.",
     "imageUrl": "https://cdn.example-shop.test/images/dripper.jpg",
-    "price": "EUR 24.99",
+    "price": "24.99",
+    "currency": "EUR",
     "siteName": "Example Shop EU"
   }
 }
