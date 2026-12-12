@@ -1,0 +1,69 @@
+import 'server-only'
+
+import { load } from 'cheerio'
+
+import { extractImageUrl } from './image'
+import { extractPrice } from './price'
+import { cleanText } from './text'
+
+// URL 메타데이터 파서 — 기존 앱 `lib/services/url-metadata.ts` 의 `parseHtmlMetadata` 이식(FEATURES F18 "유지").
+// 순수 함수: HTML 문자열과 그 페이지의 URL 을 받아 제목·설명·이미지·가격·사이트명을 뽑는다. 네트워크를 모른다
+// (요청·인코딩은 shared/lib/safe-fetch — decisions/link-preview.md H3. cheerio 는 `load` 만 쓴다).
+//
+// 이 커밋은 [이식]이다 — 기존 파서의 결함도 그대로 옮겼고(`__fixtures__/README.md` 결함 목록),
+// fixture 정답과 같은 결과를 낸다. 결함은 link-preview 안건 3(P1~P11)에 따라 항목별 커밋으로 고친다.
+
+/** 기존 파서 출력 모양. 값이 없는 키는 생략된다(DTO 로 바꿀 때 null 로 채운다) */
+export type ParsedLinkPreview = {
+  url: string
+  title?: string
+  description?: string
+  imageUrl?: string
+  /** 통화 표기가 섞인 문자열 — `KRW 59000`·`29,900`·`₩45,000` */
+  price?: string
+  siteName?: string
+}
+
+export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
+  const $ = load(html)
+
+  const title =
+    $('meta[property="og:title"]').attr('content') ||
+    $('meta[name="twitter:title"]').attr('content') ||
+    $('meta[name="title"]').attr('content') ||
+    $('[itemprop="name"]').first().text() ||
+    $('h1[class*="product"]').first().text() ||
+    $('h1[class*="title"]').first().text() ||
+    $('title').text() ||
+    $('h1').first().text() ||
+    $('.product-name').first().text() ||
+    $('.product-title').first().text() ||
+    undefined
+
+  const description =
+    $('meta[property="og:description"]').attr('content') ||
+    $('meta[name="twitter:description"]').attr('content') ||
+    $('meta[name="description"]').attr('content') ||
+    $('[itemprop="description"]').first().text() ||
+    $('.product-description').first().text() ||
+    undefined
+
+  const imageUrl = extractImageUrl($, url)
+  const price = extractPrice($)
+
+  // siteName 은 cleanText 를 거치지 않는다(결함 8 — P7 에서 고친다)
+  const siteName =
+    $('meta[property="og:site_name"]').attr('content') ||
+    $('meta[name="twitter:site"]').attr('content')?.replace('@', '') ||
+    $('meta[name="application-name"]').attr('content') ||
+    new URL(url).hostname ||
+    undefined
+
+  const result: ParsedLinkPreview = { url }
+  if (title) result.title = cleanText(title)
+  if (description) result.description = cleanText(description)
+  if (imageUrl) result.imageUrl = imageUrl
+  if (price) result.price = price
+  if (siteName) result.siteName = siteName
+  return result
+}
