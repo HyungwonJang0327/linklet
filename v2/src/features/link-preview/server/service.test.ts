@@ -1,0 +1,209 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { ANONYMOUS, type Requester } from '@/features/auth'
+import { AppError } from '@/shared/lib/api-error'
+import type { SafeFetchResult } from '@/shared/lib/safe-fetch'
+
+import {
+  FETCH_FAILED_EVENT,
+  fetchLinkPreview,
+  type LinkPreviewDeps,
+  URL_NOT_ALLOWED_CODE,
+} from './service'
+
+const USER: Requester = { kind: 'user', userId: 'user-0192', role: 'user' }
+const INPUT = { url: 'https://shop.example.com/p/1?ref=mail&token=abc' }
+
+const PRODUCT_HTML = `<!doctype html><html><head>
+<title>무선 키보드 K1</title>
+<meta property="og:title" content="무선 키보드 K1">
+<meta property="og:description" content="조용한 키보드">
+<meta property="og:image" content="//cdn.example.com/k1.jpg">
+<meta property="og:site_name" content="Example Shop">
+<meta property="product:price:amount" content="59,000">
+<meta property="product:price:currency" content="KRW">
+</head><body></body></html>`
+
+function setup(result: SafeFetchResult) {
+  const fetchHtml = vi.fn<NonNullable<LinkPreviewDeps['fetchHtml']>>(async () => result)
+  const warn = vi.fn<NonNullable<LinkPreviewDeps['logger']>['warn']>()
+  return { fetchHtml, warn, deps: { fetchHtml, logger: { warn } } satisfies LinkPreviewDeps }
+}
+
+const ok = (html: string, finalUrl = INPUT.url): SafeFetchResult => ({
+  ok: true,
+  finalUrl,
+  html,
+  truncated: false,
+})
+
+async function errorOf(promise: Promise<unknown>): Promise<AppError> {
+  try {
+    await promise
+  } catch (error) {
+    if (error instanceof AppError) return error
+    throw error
+  }
+  throw new Error('expected AppError')
+}
+
+describe('fetchLinkPreview — 권한', () => {
+  it('비로그인이면 401 — 외부 요청도 로그도 없다', async () => {
+    const { deps, fetchHtml, warn } = setup(ok(PRODUCT_HTML))
+    const error = await errorOf(fetchLinkPreview(ANONYMOUS, INPUT, deps))
+    expect(error.code).toBe('UNAUTHENTICATED')
+    expect(fetchHtml).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('관리자도 일반 사용자와 같이 쓴다', async () => {
+    const { deps } = setup(ok(PRODUCT_HTML))
+    const admin: Requester = { kind: 'user', userId: 'admin-1', role: 'admin' }
+    await expect(fetchLinkPreview(admin, INPUT, deps)).resolves.toMatchObject({
+      title: '무선 키보드 K1',
+    })
+  })
+})
+
+describe('fetchLinkPreview — 성공', () => {
+  it('입력 URL 그대로 요청하고 DTO 일곱 키를 채운다', async () => {
+    const { deps, fetchHtml, warn } = setup(ok(PRODUCT_HTML))
+    const dto = await fetchLinkPreview(USER, INPUT, deps)
+    expect(fetchHtml).toHaveBeenCalledExactlyOnceWith(INPUT.url)
+    expect(dto).toEqual({
+      url: INPUT.url,
+      title: '무선 키보드 K1',
+      description: '조용한 키보드',
+      imageUrl: 'https://cdn.example.com/k1.jpg',
+      siteName: 'Example Shop',
+      price: '59000',
+      currency: 'KRW',
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('리다이렉트됐으면 최종 주소가 url 이고, 상대 경로·사이트 이름도 최종 주소 기준이다', async () => {
+    const html = '<title>상품</title><meta property="og:image" content="/img/a.jpg">'
+    const { deps } = setup(ok(html, 'http://m.other-shop.example.net/goods/7'))
+    const dto = await fetchLinkPreview(USER, INPUT, deps)
+    expect(dto).toMatchObject({
+      url: 'http://m.other-shop.example.net/goods/7',
+      imageUrl: 'http://m.other-shop.example.net/img/a.jpg',
+      siteName: 'm.other-shop.example.net',
+    })
+  })
+
+  it('아무것도 못 찾아도 실패가 아니다 — 못 찾은 값은 null, 키는 전부 있다 (P8)', async () => {
+    const { deps, fetchHtml } = setup(ok('<html><body><p>준비 중</p></body></html>'))
+    const dto = await fetchLinkPreview(USER, INPUT, deps)
+    expect(dto).toEqual({
+      url: INPUT.url,
+      title: null,
+      description: null,
+      imageUrl: null,
+      siteName: 'shop.example.com',
+      price: null,
+      currency: null,
+    })
+    // 기존 앱은 빈 결과면 같은 주소를 3번 요청했다 — 한 번만
+    expect(fetchHtml).toHaveBeenCalledTimes(1)
+  })
+
+  it('가격은 읽었지만 통화를 못 정하면 currency 만 null (P2)', async () => {
+    const { deps } = setup(ok('<title>x</title><div class="price">29,900</div>'))
+    await expect(fetchLinkPreview(USER, INPUT, deps)).resolves.toMatchObject({
+      price: '29900',
+      currency: null,
+    })
+  })
+
+  it('빈 HTML', async () => {
+    const { deps } = setup(ok(''))
+    await expect(fetchLinkPreview(USER, INPUT, deps)).resolves.toMatchObject({
+      title: null,
+      siteName: 'shop.example.com',
+    })
+  })
+})
+
+describe('fetchLinkPreview — 실패 매핑', () => {
+  it('차단된 주소 → 400 VALIDATION_FAILED, details 는 url·not_allowed 뿐', async () => {
+    const { deps } = setup({ ok: false, reason: 'blocked' })
+    const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(error.code).toBe('VALIDATION_FAILED')
+    expect(error.status).toBe(400)
+    expect(error.details).toEqual([{ path: 'url', code: URL_NOT_ALLOWED_CODE }])
+    // 고정 문구 — 주소·차단 이유가 섞이지 않는다
+    expect(error.message).toBe('Validation failed')
+  })
+
+  it.each<[string, SafeFetchResult]>([
+    ['대상 4xx', { ok: false, reason: 'upstream', status: 404 }],
+    ['대상 5xx', { ok: false, reason: 'upstream', status: 503 }],
+    ['접속 실패(상태 없음)', { ok: false, reason: 'upstream' }],
+    ['시간 초과', { ok: false, reason: 'timeout' }],
+    ['HTML 아님', { ok: false, reason: 'unsupported-type' }],
+    ['리다이렉트 초과', { ok: false, reason: 'redirect-limit' }],
+    ['크기 초과(예약)', { ok: false, reason: 'too-large' }],
+  ])('%s → 502 UPSTREAM_FAILED, details 없음', async (_name, result) => {
+    const { deps } = setup(result)
+    const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(error.code).toBe('UPSTREAM_FAILED')
+    expect(error.status).toBe(502)
+    expect(error.details).toBeUndefined()
+    expect(error.message).toBe('Upstream service failed')
+  })
+
+  it('예상 못한 예외는 AppError 로 바꾸지 않고 그대로 올린다 — 응답 헬퍼가 500 으로 바꾸고 기록한다', async () => {
+    const boom = new Error('boom')
+    const deps: LinkPreviewDeps = {
+      fetchHtml: async () => {
+        throw boom
+      },
+      logger: { warn: vi.fn() },
+    }
+    await expect(fetchLinkPreview(USER, INPUT, deps)).rejects.toBe(boom)
+  })
+})
+
+describe('fetchLinkPreview — 실패 로그 (L1)', () => {
+  it('호스트명·실패 종류·대상 상태만 남긴다', async () => {
+    const { deps, warn } = setup({ ok: false, reason: 'upstream', status: 503 })
+    await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(warn).toHaveBeenCalledExactlyOnceWith(FETCH_FAILED_EVENT, {
+      host: 'shop.example.com',
+      code: 'upstream',
+      status: 503,
+    })
+  })
+
+  it('차단된 주소도 예외 없이 같은 형태로 남긴다', async () => {
+    const { deps, warn } = setup({ ok: false, reason: 'blocked' })
+    await errorOf(fetchLinkPreview(USER, { url: 'http://10.0.0.5:8080/admin?x=1' }, deps))
+    expect(warn).toHaveBeenCalledExactlyOnceWith(FETCH_FAILED_EVENT, {
+      host: '10.0.0.5',
+      code: 'blocked',
+      status: undefined,
+    })
+  })
+
+  it('사용자 ID·경로·쿼리·포트·userinfo 는 로그 인자 어디에도 없다', async () => {
+    const { deps, warn } = setup({ ok: false, reason: 'timeout' })
+    const url = 'https://buyer:pw123@shop.example.com:8443/orders/9912?token=abc#frag'
+    await errorOf(fetchLinkPreview(USER, { url }, deps))
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).toContain('shop.example.com')
+    for (const secret of [
+      'user-0192',
+      'orders',
+      '9912',
+      'token',
+      'abc',
+      '8443',
+      'buyer',
+      'pw123',
+    ]) {
+      expect(logged).not.toContain(secret)
+    }
+  })
+})
