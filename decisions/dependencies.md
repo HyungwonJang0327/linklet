@@ -33,7 +33,7 @@
 | undici 7.x (`seven` 태그, 결정 시점 7.30.2) | safe-fetch 의 **접속 IP 고정**(`Agent({ connect: { lookup } })` — 검사한 주소로만 붙어 DNS 재바인딩을 막는다)·`connectTimeout`·자체 `fetch`(link-preview S3·S4·S6). Node 24 내장 undici(7.29.1) 는 `node:undici` 로 import 할 수 없어 패키지가 필요. `latest` 는 8.14.0 이지만 **Node 내장과 같은 메이저 7** 로 고정(fetch·Agent 상호 운용 위험 회피, Node 가 내장을 올리면 함께 올린다). 7.x 는 유지보수 중(7.30.2 2026-11-27 갱신), `engines >=22.19.0`, 의존성 없음 — 레지스트리 확인 2026-11-29 | link-preview S3 | ✗ (`shared/lib/safe-fetch` server-only) | MIT | 결정 2026-11-29, 설치는 F11 fetch 본체 |
 | cheerio ^1.2.0 | URL 메타데이터 파서(F18) — 기존 파서(1.1.2)와 같은 라이브러리·기본 진입점(parse5) 으로 셀렉터 40여 개를 그대로 이식, fixture 12쌍 동등성. DOM 질의만 쓰고 `fromURL`·`loadBuffer`·`stringStream` 은 금지(네트워크·인코딩은 safe-fetch). `@types/cheerio` 불필요(자체 타입). 전이 의존 11개(parse5·htmlparser2·domhandler·domutils·dom-serializer·cheerio-select·encoding-sniffer·whatwg-mimetype·parse5-*·undici ^7.19 — safe-fetch 의 undici 7 과 같은 메이저) — 레지스트리 확인 2026-11-29 | link-preview H1~H4 | ✗ (`features/link-preview/server/parser` server-only) | MIT | 결정 2026-11-29, 설치는 F18 파서 이식 |
 
-설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), cheerio ^1.2.0(F18), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12)
+설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12)
 
 로컬 도구(패키지 아님): gitleaks 8.30.1 (brew) — pre-commit 훅. CI는 gitleaks/gitleaks-action@v3 (개인 계정 리포는 라이선스 불필요).
 
