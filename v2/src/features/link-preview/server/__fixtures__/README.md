@@ -17,6 +17,7 @@ v2 에서 F18(URL 메타데이터 파서)을 이식할 때 "같은 HTML → 같�
 > | P10  | 11 프로토콜 상대 경로 `https:` 고정 | 없음 — fixture 는 전부 https 페이지라 결과가 같다. http 페이지·`data:` 후보는 `parser/image.test.ts`                                                                                                                                                                                                             | 2026-12-12 |
 > | P11  | 12 srcset `w`·`x` 혼합 비교         | 없음 — `relative-image-srcset` 은 `w` 후보만 있어 결과가 같다. 혼합·URL 안 쉼표는 `parser/srcset.test.ts`                                                                                                                                                                                                        | 2026-12-12 |
 > | P9   | 10 이미지 선택이 우연               | 없음 — 범용 fallback(첫 `img[alt]`·첫 `img`)에 기대던 fixture 가 없다. `coupang-like` 는 상품 셀렉터 `img[alt][src*="product"]`(유지)에서 나온다. `og-generic` 의 "대체 이미지(무시되어야 함)" `<img>` 는 이제 후보조차 아니다                                                                                   | 2026-12-12 |
+> | P3   | 3 가격 범위는 첫 값만               | 없음 — 결정이 "첫 값(최저가) 유지" 라 `relative-image-srcset`(`₩45,000 ~ ₩52,000` → `₩45,000`)은 그대로다. 새로 읽게 된 JSON-LD `AggregateOffer.lowPrice` 는 `parser/json-ld.test.ts`                                                                                                                            | 2026-12-12 |
 
 ## 구성
 
@@ -65,7 +66,7 @@ fixture 로 고정된 것은 이름을 적었다. 나머지는 코드 관찰.
 
 1. **가격 형식이 경로마다 다르다** — JSON-LD·메타는 `KRW 59000`(통화 코드 앞, 공백), 셀렉터는 `29,900`·`₩45,000`·`€19,99`·`$1,299.50`(기호 붙임, 천 단위 콤마 유지), data 속성은 `12000`. 숫자·통화를 분리해 저장하지 않아 정렬·합계·표시 변환이 불가 (`og-generic`·`json-ld-product`·`coupang-like`·`relative-image-srcset`·`entities-whitespace`)
 2. **통화 단위 `원` 소실** — `cleanPriceText` 정규식이 `₩$€£¥¢` 만 인식해 `29,900원` → `29,900` (`coupang-like`·`naver-like`·`11st-like`·`gmarket-like`)
-3. **가격 범위는 첫 값만** — `₩45,000 ~ ₩52,000` → `₩45,000` (`relative-image-srcset`)
+3. **가격 범위는 첫 값만** (결정 — P3: 첫 값을 최저가로 유지, JSON-LD `AggregateOffer.lowPrice` 추가) — `₩45,000 ~ ₩52,000` → `₩45,000` (`relative-image-srcset`)
 4. **유럽식 소수점 콤마** `19,99` 를 그대로 둠 — 숫자화하면 1999 로 오해 (`json-ld-graph`)
 5. **JSON-LD `@graph` 미지원** (고침 — P4) — `@graph` 안의 `Product` 를 못 찾고 셀렉터 가격(다른 값)으로 떨어짐 (`json-ld-graph`)
 6. **microdata `content` 속성 무시** (고침 — P5) — `<meta itemprop="price" content="12000">`·`<meta itemprop="description" content>` 는 `.text()` 가 비어 스킵. `[itemprop="image"]` 만 `content` 를 읽는다 (`price-data-attribute`)
