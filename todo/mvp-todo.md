@@ -75,11 +75,12 @@
 커밋 단위는 `migrator-todo.md`·`tester-todo.md` Phase 3(2026-11-28 세분화). 순서: 결정(`decisions/link-preview.md` — safe-fetch 정책·HTML 파서 라이브러리·기존 파서 결함 16개 처리·F12 코드 측 범위) → F11 → F18 → 스키마·서비스·API → F12 → security-reviewer.
 
 - [x] 결정 — `decisions/link-preview.md` 4건 (/decide, 사용자) (안건 1·2 2026-11-29, 안건 3·4 2026-12-12)
-- [ ] F11 `shared/lib/safe-fetch` (DNS→IP 검사, 리다이렉트 재검사, 크기·시간 제한) — 3커밋(IP 정책·호스트 검사·fetch 본체) + tester 우회 시도 모음
-- [ ] F18 파서 이식 — Phase 0 fixture로 동등성. 이식 → 결함 수정(코드 + 정답 갱신 쌍) → 가격 숫자·통화 변환(data-model D5)
-- [ ] F12 요청 빈도 제한 (Vercel WAF는 첫 배포 때, 코드 측은 Better Auth 내장 + 429 스키마) — Better Auth 기본은 **메모리 저장**이라 Vercel 서버리스에서 사실상 무효(인스턴스별, AUDIT M4 유형). `rateLimit.storage: 'database'` + rateLimit 테이블 마이그레이션 필수 (security-reviewer 2026-11-28 Info 7)
-- [ ] `POST /api/link-previews` (로그인 필요)
-- [ ] security-reviewer 검토
+- [x] F11 `shared/lib/safe-fetch` (2026-12-12, `e4f7740`~`e7a00db` + 우회 모음 `740ea00`·`3fb921d` — 동등성 확인) (DNS→IP 검사, 리다이렉트 재검사, 크기·시간 제한) — 3커밋(IP 정책·호스트 검사·fetch 본체) + tester 우회 시도 모음
+- [x] F18 파서 이식 (2026-12-12, `9b609ea` 이식 + 결함 수정·가격 변환 — 동등성 확인) — Phase 0 fixture로 동등성. 이식 → 결함 수정(코드 + 정답 갱신 쌍) → 가격 숫자·통화 변환(data-model D5)
+- [x] F12 요청 빈도 제한 (2026-12-12, `ddfa131` Better Auth DB 저장 + `7a5f8ac` 사용자별 429 — 동등성 확인. WAF 는 첫 배포 때) (Vercel WAF는 첫 배포 때, 코드 측은 Better Auth 내장 + 429 스키마) — Better Auth 기본은 **메모리 저장**이라 Vercel 서버리스에서 사실상 무효(인스턴스별, AUDIT M4 유형). `rateLimit.storage: 'database'` + rateLimit 테이블 마이그레이션 필수 (security-reviewer 2026-11-28 Info 7)
+- [x] `POST /api/link-previews` (로그인 필요) (2026-12-12, `508f979`)
+- [x] security-reviewer 검토 (2026-12-12, `8897d14` — Critical 0·High 1·Medium 3·Low 6. H-1 해결, 파서 메모리 증폭 해결 `128adaf`. 남은 조치는 security-reviewer-todo)
+- [ ] Phase 3 보안 지적 조치 — 이번 브랜치 범위 M-1~M-3·L-1·L-2·L6 차단 규칙 로그(사용자 결정 2026-12-12), L-3~L-6 은 해당 시점으로 미룸
 
 ## Phase 4 — 핵심 흐름 (F13–F17, F19–F22, F39)
 
