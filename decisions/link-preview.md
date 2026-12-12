@@ -85,7 +85,7 @@
 | H2 | 진입점 | 기본 진입점 `cheerio`(**parse5** 파서). `cheerio/slim`(htmlparser2 만) 은 쓰지 않는다 — 깨진 HTML 에서 두 파서의 트리가 달라 기존과 다른 결과가 날 수 있다. fixture 12쌍은 parse5 트리로 받은 정답 |
 | H3 | 사용 범위 | DOM 질의만. **`fromURL`·`loadBuffer`·`stringStream`·`decodeStream` 금지** — 네트워크·인코딩 복호화는 safe-fetch(S3·S7)가 맡고 파서는 문자열만 받는다(함정 2 "외부 URL 직접 fetch" 재발 방지). 리뷰 체크 항목(ESLint 로 named import 단위 금지는 어색해 두지 않는다) |
 | H4 | 타입·배치 | `@types/cheerio` 설치 안 함(1.x 자체 타입). import 는 `features/link-preview/server/parser/` 안에서만 — 서버 전용, 클라이언트 번들 무관 |
-| H5 | 파싱 상한 (2026-12-12) | `load(html, { treeAdapter })` 에 cheerio 가 원래 쓰는 `parse5-htmlparser2-tree-adapter` 를 감싼 어댑터를 넘긴다. 요소를 넣을 부모의 깊이(문서 루트 = 1)가 **256** 이상이거나, 기존 형제 앞에 끼워 넣을(`insertBefore`, foster parenting) 부모의 자식이 **1000** 개 이상이면 그 자리에서 파싱을 멈추고 **그때까지 만든 트리**로 질의한다(`load(document)`). 앞부분(`<head>` 메타 등)은 그대로 읽고 뒷부분은 버린다. 응답·로그는 바뀌지 않는다(잘림은 정상 결과) |
+| H5 | 파싱 상한 (2026-12-12) | `load(html, { treeAdapter })` 에 cheerio 가 원래 쓰는 `parse5-htmlparser2-tree-adapter` 를 감싼 어댑터를 넘긴다. 요소를 넣을 부모의 깊이(문서 루트 = 1)가 **256** 이상이거나, 기존 형제 앞에 끼워 넣을(`insertBefore`, foster parenting) 부모의 자식이 **1000** 개 이상이거나, 트리에 넣은 노드(요소·주석 — 텍스트는 이웃과 합쳐져 세지 않는다)가 **10만** 개에 닿으면 그 자리에서 파싱을 멈추고 **그때까지 만든 트리**로 질의한다(`load(document)`). 앞부분(`<head>` 메타 등)은 그대로 읽고 뒷부분은 버린다. 응답·로그는 바뀌지 않는다(잘림은 정상 결과) |
 
 ### 확인한 사실 (2026-11-29)
 
@@ -98,6 +98,7 @@
 ⑥ (2026-12-12, H5) cheerio 1.2.0 `parseWithParse5` 는 `options.treeAdapter ?? htmlparser2 어댑터` — 넘긴 어댑터를 그대로 쓴다(`dist/commonjs/parsers/parse5-adapter.js`). `load` 는 문자열 대신 domhandler 노드(Document)도 받는다
 ⑦ (2026-12-12, H5) parse5 트리 구성은 열린 요소 깊이에 대해 제곱: 깊이 4천 54ms · 1.6만 833ms · 6.4만 12초(2MB 상한까지 채우면 분 단위). htmlparser2 모드도 제곱(6.4만 1.6초). `<table><div>` 반복은 깊이 4 인데 2MB 4.3초 — 어댑터 `insertBefore` 가 형제 목록을 `indexOf` 로 찾는다. 메인 로컬 측정(Node 24)
 ⑧ (2026-12-12, H5) 감싼 어댑터 시제품: 2MB 공격 패턴 14종(깊은 중첩·foster parenting·서식 요소 재구성·template·svg foreignObject 등) 모두 파싱 + 셀렉터 0.45초 안. 최악은 깊이 250 블록 반복(잘리지 않음, 0.43초). fixture 12쌍은 지금과 같은 트리, `insertBefore` 호출 0회. `<p><b id=1></p><p><b id=2></p>…` 는 텍스트상 깊이 2 인데 서식 요소 재구성으로 실제 트리가 수천 단계 — 미리 훑는 방식으로는 못 잡는다
+⑨ (2026-12-12, H5 노드 수) 깊이·형제 상한 안에서도 서식 요소 재구성이 노드 수를 키운다: `<dd><b>` 반복 2MB → 요소 150만 개 · 힙 1.25GB · 0.6초(시간은 선형, 메모리가 문제). 노드 10만 상한이면 같은 입력이 힙 약 85MB · 파싱 50ms. 2MB 패턴 11종(`<dd><b>`·`<p><i>x</i></p>`·`<b id></p><p>`·`<li>`·`<option>`·주석 반복 등) 모두 파싱 + 셀렉터 1초 안. 메인 로컬 측정(Node 24, `--expose-gc`)
 
 ### 이유
 
@@ -106,6 +107,7 @@
 - 네트워크·인코딩을 파서에 주지 않으면 외부 요청 경로가 safe-fetch 하나로 남는다
 - (H5) 파서는 외부 HTML(최대 2MB, S6)을 동기로 처리해 이벤트 루프를 막는다. 상한을 parse5 가 실제로 만드는 트리에서 재면 공격자가 만든 HTML 과 상한 판정이 어긋날 수 없다. 잘라도 앞부분은 남아 `<head>` 의 og 메타는 그대로 읽힌다(security-reviewer 2026-12-12 H-1 (c), 사용자: 깊이 검사 후 자르기)
 - (H5) 256: 실제 페이지는 수십 단계(Lighthouse 경고 기준 32), 상한에서 2MB 최악 0.43초. 1000: foster parenting 은 깨진 테이블에서만 일어나고 fixture 는 0회
+- (H5) 노드 10만: fixture 는 20개 미만, 실제 상품 페이지는 수천 개. Vercel 함수 메모리를 넘기면 인스턴스가 죽어 같은 인스턴스의 다른 요청까지 실패한다(security-reviewer 2026-12-12 메모리 증폭, 사용자: 10만)
 
 ### 기각된 대안
 
@@ -137,6 +139,7 @@
 
 - 2026-11-29 안건 2 최초 결정
 - 2026-12-12 H5 파싱 상한 추가(사용자: 깊이 검사 후 자르기 → 실제 트리 측정 방식 승인) — security-reviewer H-1 (c)
+- 2026-12-12 H5 노드 수 상한 10만 추가(사용자 결정) — 파서 메모리 증폭(⑨)
 
 ## 안건 3 — 기존 파서 결함 16개 처리 (F18)
 
