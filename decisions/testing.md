@@ -67,7 +67,4 @@ E2E 인증: Google OAuth는 자동화하지 않는다. 테스트 DB에 시드한
 - 2026-11-23 T12 v2 E2E CI 실행 — 별도 잡·병렬 (사용자: CI E2E 단계 진행 지시. 기각: quality 잡의 마지막 step — 빌드를 한 번만 하지만 E2E 가 lint·테스트 뒤에만 돌아 피드백이 늦고 한 잡의 timeout 을 나눠 쓴다 / `needs: quality` 직렬 — 깨진 PR 에 E2E 비용을 아끼지만 정상 PR 에서 매번 합산 시간. 빌드 중복은 받아들인다: E2E 빌드는 `LINKLET_E2E=1` 이라 quality 빌드와 산출물이 다르다)
 - 2026-11-24 T13 v2 E2E 서버 DB·세션 주입 — 통합 테스트 DB 재사용 + TLS 가드 로컬 예외 + 시드 세션 행·테스트 코드 서명 쿠키 (사용자: 3건 모두 추천안. 기각: 별도 linklet_e2e DB / next dev / NODE_ENV=test / Postgres TLS / E2E 전용 세션 엔드포인트). T12 의 "DB 없이 돈다" 메모 해소. 구현 2026-11-25 `fd93e39`~`c20bd32`(tester)
 - 2026-11-28 T13 security-reviewer Phase 2 검토 — TLS 가드 로컬 예외 우회 없음(변형 23종), 고정 더미 시크릿·시드 토큰의 운영 유입 경로 없음. 반영: 더미 시크릿을 `shared/config/dummy-secrets.ts` 로 모으고 배포 운영에서 거부(`c73c207`). 후속 2건(외부 키 공백 덮기·reuseExistingServer)은 tester-todo
-
-### 갱신 이력
-
 - 2026-12-12 T4 에 `features/*/server/parser/**` 추가(사용자: 파서 폴더 추가) — F18 파서가 서비스 밖 폴더라 측정에서 빠져 있었다. 추가 시점 수치 98.23/94.83/100/99.42. 기각: `features/*/server/**` 전체(메인 추천 — repository 까지 포함)
