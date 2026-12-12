@@ -23,7 +23,8 @@
 
 - [ ] v2용 Neon DB 준비 (기존 프로젝트의 새 브랜치 또는 새 프로젝트) — 무료 한도 확인
 - [ ] Vercel 프리뷰 프로젝트(`v2/` 루트) 여부 결정·생성, Node 24 설정, 환경변수 등록
-- [ ] Vercel WAF 레이트 리밋 규칙 1개 (`/api/link-previews`)
+- [ ] Vercel WAF 레이트 리밋 규칙 1개 (`/api/link-previews`) — 조건 `Request Path Equals`, 키 IP, 수치는 코드 측(사용자별 60 초 20 회)보다 느슨하게 (link-preview R7)
+- [ ] 첫 배포 직후 로그에 `Rate limiting could not determine a client IP` 경고가 없는지 확인 — 있으면 메인에게 알린다(Better Auth IP 헤더 설정 조정, link-preview R8)
 
 ## 교체 후
 
