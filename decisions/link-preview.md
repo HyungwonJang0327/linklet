@@ -222,7 +222,7 @@
 | R5 | Better Auth 제한 | `rateLimit: { storage: 'database' }`. 창·횟수는 **Better Auth 기본값 유지**(10 초 100 회, `/sign-in*` 10 초 3 회 — 사실 ①). `RateLimit` 모델(`key` unique · `count` Int · `lastRequest` BigInt, PK 는 D3 규칙) + `@@map("rate_limits")` + 마이그레이션·down.sql. `/api/auth/*` 에만 적용된다 |
 | R6 | 429 형식이 셋 | ① 우리 코드(R2) — 우리 스키마 ② Better Auth — `{ message }` + `X-Retry-After`(api-response 의 `/api/auth/*` 예외에 포함) ③ Vercel WAF — 본문 형식 문서에 없음. **클라이언트 계약: 본문과 상관없이 HTTP 429 면 `RATE_LIMITED` 로 다룬다**(본문이 우리 스키마가 아니어도). `Retry-After` 는 있으면 쓰고 없으면 일반 안내 |
 | R7 | Vercel WAF | tech-stack 그대로 — 규칙 1개, 조건 `Request Path Equals /api/link-previews`, 키 IP, 고정 창. 수치는 첫 배포 때 사용자가 등록하며 **R1 보다 느슨하게**(같은 IP 를 여러 사용자가 쓴다 — 사무실·통신사 NAT). WAF 는 비로그인 대량 요청·IP 단위 폭주를, R1 은 계정 단위 남용을 맡는다 |
-| R8 | 클라이언트 IP 확인 | Better Auth 는 기본으로 `x-forwarded-for` 를 읽고, 값이 여러 개거나 없으면 IP 를 못 구해 **모든 요청이 한 버킷을 공유**한다(사실 ③). Vercel 은 이 헤더를 덮어쓴다(사실 ⑤). 첫 배포 직후 경고 로그 `Rate limiting could not determine a client IP` 가 없는지 확인하고, 있으면 `advanced.ipAddress.ipAddressHeaders` 를 조정한다. 운영 빌드를 프록시 없이 띄우는 E2E 서버도 같은 상태가 되므로 F12 구현 때 E2E 영향을 확인한다 |
+| R8 | 클라이언트 IP 확인 | Better Auth 는 기본으로 `x-forwarded-for` 를 읽고, 값이 여러 개거나 없으면 IP 를 못 구해 **모든 요청이 한 버킷을 공유**한다(사실 ③). Vercel 은 이 헤더를 덮어쓴다(사실 ⑤). 첫 배포 직후 경고 로그 `Rate limiting could not determine a client IP` 가 없는지 확인하고, 있으면 `advanced.ipAddress.ipAddressHeaders` 를 조정한다. 운영 빌드를 프록시 없이 띄우는 E2E 서버도 같은 상태가 되므로 F12 구현 때 E2E 영향을 확인한다. **2026-12-13 보강(security-reviewer M-2, 사용자: A안)**: ① `advanced.ipAddress.ipAddressHeaders: ['x-forwarded-for']` 를 코드에 명시(동작 불변 — 기본값을 이유와 함께 고정) ② 헤더 판정을 통합 테스트로 고정(주소 1개 → IP 별 버킷, 여러 개·다른 헤더 → 신뢰 안 함, 운영 모드에서 못 구하면 공유 버킷) ③ SDK 경고 `Rate limiting could not determine a client IP` 를 warn 줄이 아니라 `logger.unexpected` 로 올려 Sentry 이벤트가 되게 한다 — 배포 뒤 누가 로그를 읽지 않아도 첫 요청에서 알린다 |
 
 ### 확인한 사실 (2026-12-12)
 
@@ -252,6 +252,9 @@
 - IP 기준 코드 측 제한(기존) — IP 판정은 WAF 가 더 정확히 한다. 로그인 필수 경로는 사용자 ID 가 더 정확한 주체
 - 분당 10 회(기존 값) — 생성 흐름에서 정상 사용자가 걸릴 수 있다 / 분당 30 회 — 남용 방지 효과가 약하다
 - 슬라이딩 창·토큰 버킷 — 한 문장 upsert 로 끝나는 고정 창보다 복잡하고, 이 규모에서 창 경계의 순간 2배 허용은 문제되지 않는다
+- (R8 보강) `x-vercel-forwarded-for` 를 먼저 읽기 — Vercel 문서에 클라이언트 값을 덮어쓴다는 문장이 없다. 위조할 수 있으면 사용자별 제한이 무력화돼 공유 버킷보다 나쁘다
+- (R8 보강) 로그인 규칙 완화(공유 버킷일 때 잠금 범위 축소) — 여전히 잠글 수 있고 Better Auth 기본 규칙에서 벗어난다. 알림으로 바로 고치는 쪽을 택했다
+- (R8 보강) 배포 후 로그 확인만 — 누군가 로그를 읽어야 발견된다
 
 ### 확장 지점
 
@@ -260,6 +263,7 @@
 - 저장소 교체(Upstash 등): R4 구현체만 교체
 - Better Auth 경로별 규칙: `rateLimit.customRules` 로 조정(예: `/get-session` 완화)
 - WAF 수치·동작: Vercel 대시보드에서(코드 변경 없음)
+- (R8) Vercel 앞에 프록시(Cloudflare 등)를 두면 `x-forwarded-for` 가 바뀔 수 있다 — 그때 `trustedProxies`·`x-vercel-forwarded-for` 를 다시 검토한다
 
 ### 결정일
 
@@ -269,6 +273,7 @@
 
 - 2026-12-12 안건 4 최초 결정. tech-stack 의 "Postgres 자체 구현" 기각을 `/api/link-previews` 한 경로에 한해 변경
 - 2026-12-12 R3 구현 확정 — 테이블 `request_rate_limits`(모델 `RequestRateLimit`: `key` unique · `windowStart` · `count`, PK 는 UUID v7 을 `node:crypto` `randomUUIDv7` 로 생성). 인터페이스 `shared/lib/rate-limit`, 구현 `server/rate-limiter`. R2 의 `Retry-After` 는 `AppError` 의 `retryAfterSeconds` → 응답 헬퍼. 남은 초는 [1, 창 길이] 로 보정
+- 2026-12-13 R8 보강(security-reviewer M-2, 사용자: A안 — 헤더 명시·판정 테스트·IP 실패 경고를 Sentry 로)
 
 ## 안건 5 — 대상 사이트 요청 실패 로그 (서비스)
 
