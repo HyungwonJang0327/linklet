@@ -3,15 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Requester } from '@/features/auth'
 import { logger } from '@/server/logger'
+import type { RateLimitResult } from '@/shared/lib/rate-limit'
 import type { SafeFetchResult } from '@/shared/lib/safe-fetch'
 
 import { POST } from './route'
 
 // POST /api/link-previews — 요청에서 응답까지(본문 파싱 → 요청자 → 서비스 → 파서 → 응답 헬퍼).
-// 바꿔 끼우는 것은 바깥 경계 둘뿐이다: 세션 조회(getRequester — DB)와 외부 요청(safeFetchHtml — 네트워크).
+// 바꿔 끼우는 것은 바깥 경계 셋뿐이다: 세션 조회(getRequester — DB), 빈도 제한 카운터(postgresRateLimiter — DB), 외부 요청(safeFetchHtml — 네트워크).
 // 권한 판정·서비스·파서·응답 헬퍼는 실제 코드가 돈다.
 
-const { getRequester, safeFetchHtml } = vi.hoisted(() => ({
+const { consume, getRequester, safeFetchHtml } = vi.hoisted(() => ({
+  consume: vi.fn<(key: string) => Promise<RateLimitResult>>(),
   getRequester: vi.fn<() => Promise<Requester>>(),
   safeFetchHtml: vi.fn<(url: string) => Promise<SafeFetchResult>>(),
 }))
@@ -23,6 +25,8 @@ vi.mock('@/features/auth', async () => ({
 }))
 
 vi.mock('@/shared/lib/safe-fetch', () => ({ safeFetchHtml }))
+
+vi.mock('@/server/rate-limiter', () => ({ postgresRateLimiter: { consume } }))
 
 vi.mock('@/server/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), unexpected: vi.fn() },
@@ -53,6 +57,7 @@ function post(body: unknown, init: { contentType?: string | null; raw?: string }
 beforeEach(() => {
   vi.clearAllMocks()
   getRequester.mockResolvedValue(USER)
+  consume.mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
   safeFetchHtml.mockResolvedValue({ ok: true, finalUrl: URL, html: PRODUCT_HTML, truncated: false })
 })
 
@@ -170,6 +175,28 @@ describe('POST /api/link-previews', () => {
     // 예상된 실패 — warn 한 줄(호스트명·실패 종류)만, unexpected 는 아니다
     expect(logger.warn).toHaveBeenCalledTimes(1)
     expect(logger.unexpected).not.toHaveBeenCalled()
+  })
+
+  it('한도 초과 — 429 RATE_LIMITED + Retry-After 헤더, 외부 요청 없음 (R2)', async () => {
+    consume.mockResolvedValue({ allowed: false, retryAfterSeconds: 37 })
+    const res = await post({ url: URL })
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('37')
+    expect(await res.json()).toStrictEqual({
+      error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+    })
+    expect(consume).toHaveBeenCalledExactlyOnceWith('link-preview:user-0192', {
+      max: 20,
+      windowSeconds: 60,
+    })
+    expect(safeFetchHtml).not.toHaveBeenCalled()
+  })
+
+  it('잘못된 본문(400)·비로그인(401)은 세지 않는다 (R1)', async () => {
+    await post({ url: 'nope' })
+    getRequester.mockResolvedValue({ kind: 'anonymous' })
+    await post({ url: URL })
+    expect(consume).not.toHaveBeenCalled()
   })
 
   it('예상 못한 예외 — 500 INTERNAL 고정 문구, 원본 메시지는 본문에 없고 기록된다', async () => {

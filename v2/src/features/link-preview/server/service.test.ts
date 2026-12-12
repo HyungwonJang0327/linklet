@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ANONYMOUS, type Requester } from '@/features/auth'
 import { AppError } from '@/shared/lib/api-error'
+import { createMemoryRateLimiter } from '@/shared/lib/rate-limit'
 import type { SafeFetchResult } from '@/shared/lib/safe-fetch'
 
 import {
   FETCH_FAILED_EVENT,
   fetchLinkPreview,
+  LINK_PREVIEW_RATE_LIMIT,
   type LinkPreviewDeps,
+  rateLimitKeyOf,
   URL_NOT_ALLOWED_CODE,
 } from './service'
 
@@ -27,7 +30,10 @@ const PRODUCT_HTML = `<!doctype html><html><head>
 function setup(result: SafeFetchResult) {
   const fetchHtml = vi.fn<NonNullable<LinkPreviewDeps['fetchHtml']>>(async () => result)
   const warn = vi.fn<NonNullable<LinkPreviewDeps['logger']>['warn']>()
-  return { fetchHtml, warn, deps: { fetchHtml, logger: { warn } } satisfies LinkPreviewDeps }
+  // 테스트마다 새 메모리 카운터 — DB 없이 돈다(R4)
+  const rateLimiter = createMemoryRateLimiter()
+  const deps = { fetchHtml, logger: { warn }, rateLimiter } satisfies LinkPreviewDeps
+  return { fetchHtml, warn, rateLimiter, deps }
 }
 
 const ok = (html: string, finalUrl = INPUT.url): SafeFetchResult => ({
@@ -161,6 +167,7 @@ describe('fetchLinkPreview — 실패 매핑', () => {
         throw boom
       },
       logger: { warn: vi.fn() },
+      rateLimiter: createMemoryRateLimiter(),
     }
     await expect(fetchLinkPreview(USER, INPUT, deps)).rejects.toBe(boom)
   })
@@ -205,5 +212,72 @@ describe('fetchLinkPreview — 실패 로그 (L1)', () => {
     ]) {
       expect(logged).not.toContain(secret)
     }
+  })
+})
+
+describe('fetchLinkPreview — 요청 빈도 제한 (R1·R2)', () => {
+  const { max, windowSeconds } = LINK_PREVIEW_RATE_LIMIT
+  const OTHER: Requester = { kind: 'user', userId: 'user-0777', role: 'user' }
+
+  it('규칙은 사용자당 60 초 20 회', () => {
+    expect(LINK_PREVIEW_RATE_LIMIT).toEqual({ max: 20, windowSeconds: 60 })
+    expect(rateLimitKeyOf('user-0192')).toBe('link-preview:user-0192')
+  })
+
+  it('한도까지는 통과하고, 넘으면 429 RATE_LIMITED + 남은 초 — 외부 요청은 하지 않는다', async () => {
+    const { deps, fetchHtml } = setup(ok(PRODUCT_HTML))
+    for (let i = 0; i < max; i++) await fetchLinkPreview(USER, INPUT, deps)
+    expect(fetchHtml).toHaveBeenCalledTimes(max)
+
+    const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(error.code).toBe('RATE_LIMITED')
+    expect(error.status).toBe(429)
+    expect(error.details).toBeUndefined()
+    expect(error.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    expect(error.retryAfterSeconds).toBeLessThanOrEqual(windowSeconds)
+    expect(fetchHtml).toHaveBeenCalledTimes(max)
+  })
+
+  it('사용자마다 따로 센다', async () => {
+    const { deps } = setup(ok(PRODUCT_HTML))
+    for (let i = 0; i < max; i++) await fetchLinkPreview(USER, INPUT, deps)
+    await expect(fetchLinkPreview(OTHER, INPUT, deps)).resolves.toMatchObject({
+      title: '무선 키보드 K1',
+    })
+  })
+
+  it.each<[string, SafeFetchResult]>([
+    ['차단된 주소', { ok: false, reason: 'blocked' }],
+    ['대상 실패', { ok: false, reason: 'upstream', status: 500 }],
+  ])('%s 로 끝난 요청도 1회로 센다 — 내부망 탐색 시도를 세기 위해', async (_name, result) => {
+    const { deps } = setup(result)
+    for (let i = 0; i < max; i++) await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(error.code).toBe('RATE_LIMITED')
+  })
+
+  it('비로그인 요청은 세지 않는다', async () => {
+    const { deps, rateLimiter } = setup(ok(PRODUCT_HTML))
+    const consume = vi.spyOn(rateLimiter, 'consume')
+    for (let i = 0; i < max + 5; i++) await errorOf(fetchLinkPreview(ANONYMOUS, INPUT, deps))
+    expect(consume).not.toHaveBeenCalled()
+  })
+
+  it('창이 지나면 다시 통과한다', async () => {
+    let now = 1_000_000
+    const base = setup(ok(PRODUCT_HTML))
+    const deps = { ...base.deps, rateLimiter: createMemoryRateLimiter(() => now) }
+    for (let i = 0; i < max; i++) await fetchLinkPreview(USER, INPUT, deps)
+    expect((await errorOf(fetchLinkPreview(USER, INPUT, deps))).retryAfterSeconds).toBe(60)
+
+    now += windowSeconds * 1000
+    await expect(fetchLinkPreview(USER, INPUT, deps)).resolves.toBeDefined()
+  })
+
+  it('한도 초과는 로그를 남기지 않는다 — 예상된 실패, 사용자 식별자도 없다', async () => {
+    const { deps, warn } = setup(ok(PRODUCT_HTML))
+    for (let i = 0; i < max; i++) await fetchLinkPreview(USER, INPUT, deps)
+    await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(warn).not.toHaveBeenCalled()
   })
 })

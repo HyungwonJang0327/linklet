@@ -2,24 +2,34 @@ import 'server-only'
 
 import { requireUser, type Requester } from '@/features/auth'
 import { logger as defaultLogger, type Logger } from '@/server/logger'
+import { postgresRateLimiter } from '@/server/rate-limiter'
 import { AppError } from '@/shared/lib/api-error'
+import type { RateLimiter, RateLimitRule } from '@/shared/lib/rate-limit'
 import { safeFetchHtml, type SafeFetchResult } from '@/shared/lib/safe-fetch'
 
 import type { LinkPreviewDto, LinkPreviewInput } from '../schema'
 import { parseLinkPreview } from './parser'
 
-// 링크 미리보기 서비스 — 권한 → 외부 요청(safe-fetch) → 파싱 → DTO.
-// 결정: decisions/link-preview.md S10(실패 분류)·P8(빈 결과)·L1(로그), decisions/error-handling.md E1.
+// 링크 미리보기 서비스 — 권한 → 요청 빈도 제한 → 외부 요청(safe-fetch) → 파싱 → DTO.
+// 결정: decisions/link-preview.md S10(실패 분류)·P8(빈 결과)·R1~R4(빈도 제한)·L1(로그), decisions/error-handling.md E1.
 
 /** 차단된 주소의 `details[].code`. 어느 규칙에 걸렸는지는 어디에도 담지 않는다(S10) */
 export const URL_NOT_ALLOWED_CODE = 'not_allowed'
 
 export const FETCH_FAILED_EVENT = 'link_preview.fetch_failed'
 
+/** 사용자 한 명당 60 초 고정 창에 20 회(R1). 바꿀 때는 이 상수만 */
+export const LINK_PREVIEW_RATE_LIMIT: RateLimitRule = { max: 20, windowSeconds: 60 }
+
+/** 내부 사용자 ID 로만 센다 — IP 는 쓰지 않는다(R1) */
+export const rateLimitKeyOf = (userId: string): string => `link-preview:${userId}`
+
 export type LinkPreviewDeps = {
   /** 기본값 `safeFetchHtml`. 테스트가 네트워크 없이 결과를 주입한다 */
   readonly fetchHtml?: (url: string) => Promise<SafeFetchResult>
   readonly logger?: Pick<Logger, 'warn'>
+  /** 기본값 Postgres 구현. 테스트는 메모리 구현을 주입한다(R4) */
+  readonly rateLimiter?: RateLimiter
 }
 
 /** 입력 스키마를 통과한 URL 이라 실패하지 않지만, 로그 때문에 요청이 깨지지 않게 감싼다 */
@@ -33,7 +43,8 @@ function hostOf(url: string): string | undefined {
 
 /**
  * 로그인한 사용자의 요청으로 `input.url` 의 미리보기를 만든다.
- * - 비로그인 → 401 `UNAUTHENTICATED` (외부 요청을 하지 않는다)
+ * - 비로그인 → 401 `UNAUTHENTICATED` (세지 않고, 외부 요청도 하지 않는다)
+ * - 한도 초과 → 429 `RATE_LIMITED` + `Retry-After`(외부 요청을 하지 않는다). 차단된 주소·대상 실패로 끝난 요청도 1회로 센다(R1)
  * - 차단된 주소(내부망 등) → 400 `VALIDATION_FAILED` + `details [{ path: 'url', code: 'not_allowed' }]`
  * - 대상 사이트 실패(오류 응답·시간 초과·HTML 아님·리다이렉트 초과) → 502 `UPSTREAM_FAILED`
  * - 제목·이미지·가격을 못 찾은 것은 실패가 아니다 — 못 찾은 값이 `null` 인 DTO(P8)
@@ -43,10 +54,16 @@ export async function fetchLinkPreview(
   input: LinkPreviewInput,
   deps: LinkPreviewDeps = {},
 ): Promise<LinkPreviewDto> {
-  requireUser(requester)
+  const user = requireUser(requester)
 
   const fetchHtml = deps.fetchHtml ?? safeFetchHtml
   const logger = deps.logger ?? defaultLogger
+  const rateLimiter = deps.rateLimiter ?? postgresRateLimiter
+
+  const limit = await rateLimiter.consume(rateLimitKeyOf(user.userId), LINK_PREVIEW_RATE_LIMIT)
+  if (!limit.allowed) {
+    throw new AppError('RATE_LIMITED', undefined, { retryAfterSeconds: limit.retryAfterSeconds })
+  }
 
   const fetched = await fetchHtml(input.url)
 
