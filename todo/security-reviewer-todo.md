@@ -37,7 +37,7 @@
 조치 범위(사용자 결정 2026-12-12): **이번 브랜치 = M-1·M-2·M-3·L-1·L-2 + 차단 규칙 로그(link-preview L6, 결정 변경 확인 후)**. L-3~L-6 은 표시한 시점에.
 
 - [x] (해결 2026-12-13, `7d2f3ce`·`35d0833`·`7189462` — 실측: 헤더·breadcrumb 둘 다 있었다. `tracePropagationTargets: []` + NodeFetch `breadcrumbs: false`, 수신 헤더 테스트 4건) M-1 Sentry 기본 통합(undici 계측)이 safe-fetch 외부 요청에 `sentry-trace`·`baggage` 헤더를 붙이거나 URL 을 breadcrumb 으로 남길 가능성 — **미확인**, 로컬 서버로 수신 헤더를 단정하는 테스트로 확인 필요
-- [ ] M-2 Better Auth 가 IP 를 못 구하면 `/sign-in*` 10초 3회를 전 사용자가 공유(로그인 전역 잠금 가능) — `advanced.ipAddress.ipAddressHeaders` 를 코드에 명시할지(R8 은 배포 후 로그 확인뿐)
+- [x] (해결 2026-12-13, `b635924`·`4c053ce`·`af87a05`·`3b86f37` — 사용자: A안. 헤더 명시 + 판정 통합 테스트(운영 모드 공유 버킷 포함) + SDK 경고를 `logger.unexpected` 로 Sentry. 공유 버킷 자체는 SDK 동작이라 남고, 생기면 바로 알림) M-2 Better Auth 가 IP 를 못 구하면 `/sign-in*` 10초 3회를 전 사용자가 공유(로그인 전역 잠금 가능) — `advanced.ipAddress.ipAddressHeaders` 를 코드에 명시할지(R8 은 배포 후 로그 확인뿐)
 - [ ] M-3 `imageUrl` 이 내부 주소·userinfo URL 을 그대로 통과(P10 은 스킴만 본다) — `resolveImageUrl` 에 userinfo 거부·숫자 IP `isBlockedIp`·호스트 접미사·2048 상한. F20 에 "이미지는 safe-fetch 변형으로만, `next/image` 원격 패턴 금지" 명시
 - [ ] L-1 DTO 문자열 길이 상한 없음(title 등 최대 ~2MB, `price` 소수부 무제한)
 - [ ] L-2 title·siteName 의 bidi·제로폭·제어 문자 통과 — `cleanText` 에서 제거, 화면은 `dangerouslySetInnerHTML` 금지(사용자 화면 작업에 전달)
