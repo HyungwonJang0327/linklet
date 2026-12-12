@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { canConnect } from '../../prisma/lib/tcp-probe.mts'
 
 import type { AUTH_IP_ADDRESS as AuthIpAddress, AUTH_RATE_LIMIT as AuthRateLimit } from './auth'
+import { CLIENT_IP_UNRESOLVED_WARNING } from './auth-logger'
 import type { db as Db } from './db'
 
 // decisions/link-preview.md R8 — 운영(NODE_ENV=production)에서 Better Auth 가 클라이언트 IP 를 못 구하면 어떻게 되는지 고정한다
@@ -95,9 +96,7 @@ describe.skipIf(!reachable)(
     it('그때 SDK 가 경고를 남긴다 — auth-logger 가 Sentry 로 올리는 문구', () => {
       // 앞 테스트에서 이미 한 번 남았다(SDK 는 프로세스당 1 회만 경고)
       expect(
-        warnings.filter((message) =>
-          message.startsWith('Rate limiting could not determine a client IP'),
-        ),
+        warnings.filter((message) => message.startsWith(CLIENT_IP_UNRESOLVED_WARNING)),
       ).toHaveLength(1)
     })
 
