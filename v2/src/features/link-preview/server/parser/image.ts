@@ -30,42 +30,51 @@ function bestFromSrcset(element: Selection): string | undefined {
 }
 
 /**
- * 상대 URL 을 절대 URL 로. `//host/path` 는 페이지 스킴과 무관하게 `https:` 를 붙인다(결함 11 — P10 에서 고친다).
+ * 이미지 후보를 페이지 URL 기준 절대 URL 로 바꾼다(decisions/link-preview.md P10).
+ * `//host/path`·`/path`·상대 경로를 한 규칙(`new URL`)으로 해석하므로 프로토콜 상대 경로는 페이지 스킴을 따른다.
+ * 해석할 수 없거나 `http:`·`https:` 가 아니면(`data:`·`blob:`·`javascript:` — 지연 로딩 자리 표시자 등) null.
  */
-function resolveUrl(relativeUrl: string, baseUrl: string): string {
+function resolveImageUrl(candidate: string, pageUrl: string): string | null {
+  // 빈 값을 `new URL('', pageUrl)` 에 넣으면 페이지 주소 자체가 나온다 — 먼저 거른다
+  const trimmed = candidate.trim()
+  if (trimmed === '') return null
   try {
-    if (relativeUrl.startsWith('//')) return `https:${relativeUrl}`
-    if (relativeUrl.startsWith('/')) return new URL(baseUrl).origin + relativeUrl
-    if (!relativeUrl.startsWith('http')) return new URL(relativeUrl, baseUrl).href
-    return relativeUrl
+    const resolved = new URL(trimmed, pageUrl)
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : null
   } catch {
-    return relativeUrl
+    return null
   }
 }
 
 /**
  * 후보 순서: 메타 태그 → 상품 셀렉터 → 범용 fallback(첫 `img[alt]`, 첫 `img`).
+ * 쓸 수 없는 후보(빈 값·http(s) 가 아닌 URL)는 건너뛰고 다음 후보를 본다.
  * 범용 fallback 은 로고·배너를 집을 수 있다(결함 10 — P9 에서 없앤다).
  */
 export function extractImageUrl($: Dom, pageUrl: string): string | undefined {
-  const imageUrl =
-    $('meta[property="og:image"]').attr('content') ||
-    $('meta[property="og:image:secure_url"]').attr('content') ||
-    $('meta[name="twitter:image"]').attr('content') ||
-    $('meta[name="twitter:image:src"]').attr('content') ||
-    $('[itemprop="image"]').attr('content') ||
-    $('link[rel="image_src"]').attr('href') ||
-    bestFromSrcset($('img[class*="product"][class*="main"]').first()) ||
-    bestFromSrcset($('img[class*="product"][class*="image"]').first()) ||
-    $('img[class*="product"][class*="main"]').first().attr('src') ||
-    $('img[class*="product"][class*="image"]').first().attr('src') ||
-    $('img.product-image').first().attr('src') ||
-    $('.product-img img').first().attr('src') ||
-    $('img[alt][src*="product"]').first().attr('src') ||
-    bestFromSrcset($('img[alt]').first()) ||
-    $('img[alt]').first().attr('src') ||
-    $('img').first().attr('src') ||
-    undefined
+  const candidates: ReadonlyArray<string | undefined> = [
+    $('meta[property="og:image"]').attr('content'),
+    $('meta[property="og:image:secure_url"]').attr('content'),
+    $('meta[name="twitter:image"]').attr('content'),
+    $('meta[name="twitter:image:src"]').attr('content'),
+    $('[itemprop="image"]').attr('content'),
+    $('link[rel="image_src"]').attr('href'),
+    bestFromSrcset($('img[class*="product"][class*="main"]').first()),
+    bestFromSrcset($('img[class*="product"][class*="image"]').first()),
+    $('img[class*="product"][class*="main"]').first().attr('src'),
+    $('img[class*="product"][class*="image"]').first().attr('src'),
+    $('img.product-image').first().attr('src'),
+    $('.product-img img').first().attr('src'),
+    $('img[alt][src*="product"]').first().attr('src'),
+    bestFromSrcset($('img[alt]').first()),
+    $('img[alt]').first().attr('src'),
+    $('img').first().attr('src'),
+  ]
 
-  return imageUrl ? resolveUrl(imageUrl, pageUrl) : undefined
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    const resolved = resolveImageUrl(candidate, pageUrl)
+    if (resolved !== null) return resolved
+  }
+  return undefined
 }
