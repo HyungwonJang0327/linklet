@@ -51,11 +51,11 @@ export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
   const imageUrl = extractImageUrl($, url)
   const price = extractPrice($)
 
-  // siteName 은 cleanText 를 거치지 않는다(결함 8 — P7 에서 고친다)
+  // `twitter:site` 는 계정 핸들(`@shop`)이지 사이트 이름이 아니라 후보에 넣지 않는다(decisions/link-preview.md P7).
+  // 메타 값이 공백뿐이면 다음 후보로 넘어가도록 정리를 먼저 한다
   const siteName =
-    $('meta[property="og:site_name"]').attr('content') ||
-    $('meta[name="twitter:site"]').attr('content')?.replace('@', '') ||
-    $('meta[name="application-name"]').attr('content') ||
+    cleanText($('meta[property="og:site_name"]').attr('content') ?? '') ||
+    cleanText($('meta[name="application-name"]').attr('content') ?? '') ||
     new URL(url).hostname ||
     undefined
 
