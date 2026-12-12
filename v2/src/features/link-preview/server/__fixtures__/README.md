@@ -15,6 +15,7 @@ v2 에서 F18(URL 메타데이터 파서)을 이식할 때 "같은 HTML → 같�
 > | P4   | 5 `@graph` 미지원                   | `json-ld-graph`(price `€19,99`(셀렉터) → `EUR 24.99`(JSON-LD). 이 fixture 가 고정하던 "유로 소수점 콤마·공백 뒤 기호" 셀렉터 경로는 더 이상 fixture 로 지나가지 않는다 — P1 가격 변환 단위 테스트에서 다룬다)                                                                                                    | 2026-12-12 |
 > | P5   | 6 microdata `content` 무시          | `price-data-attribute`(description 이 `.product-description` 텍스트 대신 `<meta itemprop="description" content>` 값 — fixture 안의 문구 "텍스트가 없어 무시됨" 은 기존 동작을 적은 것이고 이제는 읽힌다. price 는 `12000` 그대로지만 출처가 `data-price` 속성에서 `<meta itemprop="price" content>` 로 바뀌었다) | 2026-12-12 |
 > | P10  | 11 프로토콜 상대 경로 `https:` 고정 | 없음 — fixture 는 전부 https 페이지라 결과가 같다. http 페이지·`data:` 후보는 `parser/image.test.ts`                                                                                                                                                                                                             | 2026-12-12 |
+> | P11  | 12 srcset `w`·`x` 혼합 비교         | 없음 — `relative-image-srcset` 은 `w` 후보만 있어 결과가 같다. 혼합·URL 안 쉼표는 `parser/srcset.test.ts`                                                                                                                                                                                                        | 2026-12-12 |
 
 ## 구성
 
@@ -72,7 +73,7 @@ fixture 로 고정된 것은 이름을 적었다. 나머지는 코드 관찰.
 9. **빈 결과도 `success: true`** — 제목·설명·이미지가 전부 없으면 1s·2s 대기하며 같은 URL 을 3회 fetch 한 뒤 `url`·`siteName` 만 든 결과를 성공으로 반환. 호출자가 "추출 실패" 를 구분할 수 없고, 응답 지연 3s (`no-metadata`)
 10. **이미지 선택이 우연에 의존** — `img[alt][src*="product"]` 가 URL 경로 `products/` 에 매칭. OG 가 없는 사이트는 어떤 이미지가 뽑힐지 클래스명·경로 우연에 달림 (`coupang-like`)
 11. **프로토콜 상대 경로는 무조건 `https:`** (고침 — P10) — 페이지가 `http` 여도 `https` 로 고정 (`coupang-like`·`11st-like`, 코드)
-12. `srcset` 의 `w` 와 `x` 디스크립터를 같은 수로 비교 (`300w` > `2x`). 상대 `srcset` 후보는 최고 해상도 하나만 (`relative-image-srcset`, 코드)
+12. (고침 — P11) `srcset` 의 `w` 와 `x` 디스크립터를 같은 수로 비교 (`300w` > `2x`). 상대 `srcset` 후보는 최고 해상도 하나만 (`relative-image-srcset`, 코드)
 13. `Content-Type` 이 `text/html` 을 포함하지 않으면 실패 — `application/xhtml+xml` 미지원 (코드)
 14. 네트워크 오류(`TypeError`)·타임아웃이면 최대 3회 fetch, 5xx·429 도 재시도 — 외부 사이트에 짧은 시간 반복 요청 (코드)
 15. 호스트 차단 목록·사설 IP 정규식이 라우트(`app/api/metadata/route.ts`)와 파서에 중복. DNS 해석·리다이렉트 재검사 없음 — F11 재설계 범위 (코드, `audit/AUDIT.md` H2)
