@@ -72,6 +72,20 @@ describe('fail', () => {
     expect('details' in body.error).toBe(false)
   })
 
+  it('retryAfterSeconds 가 있으면 Retry-After 헤더로 — 본문에는 넣지 않는다', async () => {
+    const res = fail(new AppError('RATE_LIMITED', undefined, { retryAfterSeconds: 42 }))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('42')
+    expect(await res.json()).toStrictEqual({
+      error: { code: 'RATE_LIMITED', message: 'Too many requests' },
+    })
+  })
+
+  it('retryAfterSeconds 가 없으면 Retry-After 헤더도 없다', () => {
+    expect(fail(new AppError('RATE_LIMITED')).headers.get('retry-after')).toBeNull()
+    expect(fail(new AppError('NOT_FOUND')).headers.get('retry-after')).toBeNull()
+  })
+
   it('본문 최상위 키는 error 하나뿐이다', async () => {
     const body = await fail(new AppError('FORBIDDEN')).json()
     expect(Object.keys(body)).toEqual(['error'])
