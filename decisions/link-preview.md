@@ -185,3 +185,63 @@
 ### 갱신 이력
 
 - 2026-12-12 안건 3 최초 결정
+
+## 안건 4 — 요청 빈도 제한의 코드 측 범위 (F12)
+
+### 결정
+
+| # | 항목 | 결정 |
+|---|---|---|
+| R1 | `/api/link-previews` 코드 측 제한 | **둔다 — 사용자별.** `POST /api/link-previews` 는 사용자 한 명당 **60 초 고정 창에 20 회**. 키는 내부 사용자 ID(`link-preview:{userId}`), IP 는 쓰지 않는다. 순서: Route Handler Zod 파싱 → 서비스 `requireUser` → **제한 소비** → safe-fetch. 차단 URL·대상 사이트 실패도 1회로 센다(탐색 시도를 세기 위해). 잘못된 body(400)와 비로그인(401)은 세지 않는다. 창·횟수는 상수 한 곳 |
+| R2 | 초과 응답 | `429` `{ error: { code: 'RATE_LIMITED', message } }` + **`Retry-After: {초}`**(창이 끝날 때까지 남은 시간, 올림). 응답 헬퍼·`AppError` 경유(error-handling E1) |
+| R3 | 저장소 | **Postgres 전용 테이블 1개**(키·창 시작 시각·횟수). 한 문장 `INSERT … ON CONFLICT (key) DO UPDATE … RETURNING` 으로 원자적으로 센다(창이 지났으면 1 로 초기화, 아니면 +1) — 요청당 쿼리 1회, 경쟁 조건 없음. 행은 키마다 하나가 제자리에서 갱신되므로 정리 작업이 없다. Better Auth 의 `rate_limits` 테이블과 **공유하지 않는다**(Better Auth 가 자기 창 기준으로 오래된 행을 지운다 — 사실 ②). 테이블·모델 이름은 구현 때 확정 |
+| R4 | 인터페이스 | 호출부는 `consume(key, rule) → { allowed, retryAfterSeconds }` 인터페이스에만 의존하고 Postgres 구현체를 주입한다(tech-stack 확장 지점 "저장소를 바꿀 때 구현체만 교체"). 테스트는 메모리 구현체·가짜 시계로 |
+| R5 | Better Auth 제한 | `rateLimit: { storage: 'database' }`. 창·횟수는 **Better Auth 기본값 유지**(10 초 100 회, `/sign-in*` 10 초 3 회 — 사실 ①). `RateLimit` 모델(`key` unique · `count` Int · `lastRequest` BigInt, PK 는 D3 규칙) + `@@map("rate_limits")` + 마이그레이션·down.sql. `/api/auth/*` 에만 적용된다 |
+| R6 | 429 형식이 셋 | ① 우리 코드(R2) — 우리 스키마 ② Better Auth — `{ message }` + `X-Retry-After`(api-response 의 `/api/auth/*` 예외에 포함) ③ Vercel WAF — 본문 형식 문서에 없음. **클라이언트 계약: 본문과 상관없이 HTTP 429 면 `RATE_LIMITED` 로 다룬다**(본문이 우리 스키마가 아니어도). `Retry-After` 는 있으면 쓰고 없으면 일반 안내 |
+| R7 | Vercel WAF | tech-stack 그대로 — 규칙 1개, 조건 `Request Path Equals /api/link-previews`, 키 IP, 고정 창. 수치는 첫 배포 때 사용자가 등록하며 **R1 보다 느슨하게**(같은 IP 를 여러 사용자가 쓴다 — 사무실·통신사 NAT). WAF 는 비로그인 대량 요청·IP 단위 폭주를, R1 은 계정 단위 남용을 맡는다 |
+| R8 | 클라이언트 IP 확인 | Better Auth 는 기본으로 `x-forwarded-for` 를 읽고, 값이 여러 개거나 없으면 IP 를 못 구해 **모든 요청이 한 버킷을 공유**한다(사실 ③). Vercel 은 이 헤더를 덮어쓴다(사실 ⑤). 첫 배포 직후 경고 로그 `Rate limiting could not determine a client IP` 가 없는지 확인하고, 있으면 `advanced.ipAddress.ipAddressHeaders` 를 조정한다. 운영 빌드를 프록시 없이 띄우는 E2E 서버도 같은 상태가 되므로 F12 구현 때 E2E 영향을 확인한다 |
+
+### 확인한 사실 (2026-12-12)
+
+① Better Auth 1.7.27 소스 `better-auth/dist/context/create-context.mjs` — `enabled: options.rateLimit?.enabled ?? isProduction`, `window … || 10`, `max … || 100`, `storage … || (secondaryStorage ? 'secondary-storage' : 'memory')`. `dist/api/rate-limiter/index.mjs` — 기본 특수 규칙: `/sign-in`·`/sign-up`·`/change-password`·`/change-email` 로 시작하면 10 초 3 회, 비밀번호 재설정·인증 메일류는 60 초 3 회. 키는 `createRateLimitKey(ip, path)` = `{ip}|{path}`. 초과 응답은 `429` `{ "message": "Too many requests. Please try again later." }` + 헤더 `X-Retry-After`. 인증 핸들러의 요청 단계(`onRequestRateLimit`)에서만 돈다 — 다른 Route Handler 에 재사용할 공개 API 가 아니다
+② 같은 파일 DB 저장 구현 — 모델 `rateLimit`, 요청마다 `findMany`(key) 1회 + `incrementOne` 또는 `create` 1회. 창이 지난 키를 초기화할 때 `deleteMany(lastRequest < now − 가장 긴 창)` 으로 오래된 행을 지운다. 테이블 정의는 `@better-auth/core/dist/db/get-tables.mjs` — `key`(string, unique, required) · `count`(number) · `lastRequest`(number, bigint), `storage === 'database'` 일 때만 스키마에 포함
+③ `@better-auth/core/dist/utils/ip.mjs` — 기본 헤더 `['x-forwarded-for']`. `trustedProxies` 가 없으면 **주소가 정확히 1개일 때만** 신뢰, 아니면 `null`. 개발·테스트 환경은 `127.0.0.1` 로 대체, 그 외에 `null` 이면 키가 `no-trusted-ip|{path}` 한 개가 되고 경고 로그 1회
+④ Vercel WAF 빈도 제한(Hobby): 규칙 프로젝트당 1개(커스텀 규칙 3개 안), 허용 요청 100만, 창 10 초~10 분, 고정 창만, 키는 IP·JA4 Digest 만(사용자 ID 불가). 조건에 `Request Path Equals` 사용 가능. 기본 동작 429, Log·Deny(403)·Challenge 선택 가능. 429 본문 형식·`Retry-After` 헤더는 문서에 없음. https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting (2026-08-28 갱신)
+⑤ Vercel 요청 헤더: `x-forwarded-for` 는 "The public IP address of the client", Vercel 이 덮어쓰고 외부 값을 전달하지 않는다(위조 방지). `x-real-ip`·`x-vercel-forwarded-for` 는 같은 값. "항상 주소 1개" 라는 문장은 없다 — R8 로 확인. https://vercel.com/docs/headers/request-headers
+⑥ 기존 앱: `/api/metadata` 에 IP 당 60 초 10 회, 인메모리 `Map`(`lib/rate-limit.ts`, AUDIT M4 — 서버리스 인스턴스마다 분리, `x-forwarded-for` 첫 값 신뢰), 초과 시 `{ error: 'Rate limit exceeded…' }` 429
+⑦ v2 는 `session.cookieCache` 를 껐다(`server/auth.ts`) — 로그인 필수 경로는 요청마다 세션 조회로 이미 DB 를 한 번 다녀온다
+
+### 이유
+
+- `/api/link-previews` 는 서버가 사용자가 준 주소로 **바깥에 요청을 내보내는 유일한 경로**다. WAF 는 IP 만 세므로 계정 하나로 IP 를 바꿔 가며 보내는 요청을 못 막고, 규칙 등록 전·Vercel 밖(로컬·다른 호스팅)에서는 아예 없다. 코드 측 제한은 어디서 돌든 같이 따라간다
+- FEATURES F12 는 "개선" 이고 동등성 확인 방법이 "단위: 한도 초과 시 429 + 에러 스키마" 다. 기존 앱에 있던 제한을 코드에서 없애면 확인할 대상이 없다
+- tech-stack 이 Postgres 구현을 기각한 이유는 "요청마다 DB 왕복·Neon 컴퓨트" 였다. 이 경로는 로그인 필수라 이미 세션 조회로 DB 가 깨어 있고(사실 ⑦), 추가는 한 문장 1회다. 제한 대상도 이 한 경로뿐이라 기각 사유가 가리킨 "모든 요청에 DB 왕복" 과 규모가 다르다
+- 20 회/분: 기존 10 회는 링크를 연달아 붙여 넣는 생성 흐름(완료 기준 10 — 로그인 후 첫 공유 3분)에서 걸릴 수 있다. 3 초에 한 번은 사람 손으로 닿기 어렵고 스크립트는 막는다
+- 429 가 세 군데서 서로 다른 본문으로 올 수 있으므로 클라이언트 판정을 상태 코드 하나로 둔다
+
+### 기각된 대안
+
+- 코드 측 제한 없음(WAF 만) — 계정 단위 남용·WAF 미등록 구간 무방비, F12 동등성 확인 불가
+- Upstash Redis — tech-stack 기각 그대로(서비스·환경변수 추가). 트래픽이 늘면 R4 인터페이스 뒤에서 교체
+- 인메모리 — 서버리스에서 무효(AUDIT M4)
+- Better Auth `rate_limits` 테이블 공유 — Better Auth 의 정리 쿼리가 우리 행을 지울 수 있고, 내부 구현에 묶인다
+- Better Auth 제한기를 우리 Route Handler 에 재사용 — 공개 API 가 아니고 키가 IP·경로 고정
+- IP 기준 코드 측 제한(기존) — IP 판정은 WAF 가 더 정확히 한다. 로그인 필수 경로는 사용자 ID 가 더 정확한 주체
+- 분당 10 회(기존 값) — 생성 흐름에서 정상 사용자가 걸릴 수 있다 / 분당 30 회 — 남용 방지 효과가 약하다
+- 슬라이딩 창·토큰 버킷 — 한 문장 upsert 로 끝나는 고정 창보다 복잡하고, 이 규모에서 창 경계의 순간 2배 허용은 문제되지 않는다
+
+### 확장 지점
+
+- 한도 조정: 상수 하나. 한 번에 여러 링크를 붙여 넣는 화면이 생기면 그 흐름에 맞춰 올린다
+- 다른 경로에 제한 추가(문의 작성 F30 등): 같은 인터페이스·같은 테이블에 키 접두사만 다르게
+- 저장소 교체(Upstash 등): R4 구현체만 교체
+- Better Auth 경로별 규칙: `rateLimit.customRules` 로 조정(예: `/get-session` 완화)
+- WAF 수치·동작: Vercel 대시보드에서(코드 변경 없음)
+
+### 결정일
+
+2026-12-12 (사용자: A2·B2 — 사용자별 DB 카운터, 분당 20 회)
+
+### 갱신 이력
+
+- 2026-12-12 안건 4 최초 결정. tech-stack 의 "Postgres 자체 구현" 기각을 `/api/link-previews` 한 경로에 한해 변경
