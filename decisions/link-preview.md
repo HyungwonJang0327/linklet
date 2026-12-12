@@ -143,6 +143,7 @@
 | P9 | 10 이미지 선택이 우연 | 메타 태그(`og:image`·`og:image:secure_url`·`twitter:image`·`twitter:image:src`·`[itemprop="image"]`·`link[rel="image_src"]`)와 **상품 셀렉터**(`img[class*="product"]…`·`img.product-image`·`.product-img img`·`img[alt][src*="product"]`)까지만 쓴다. 범용 fallback 2개 — **첫 `img[alt]`(srcset·src), 첫 `img`** — 는 제거. 못 찾으면 `imageUrl: null` |
 | P10 | 11 프로토콜 상대 경로 `https:` 고정 | 이미지 URL 은 전부 `new URL(src, pageUrl)` 로 해석한다(`//host`·`/path`·상대 경로 한 규칙. `pageUrl` 은 safe-fetch 의 `finalUrl`). 해석 결과가 `http:`·`https:` 가 아니면(`data:`·`blob:` 등) 그 후보는 건너뛰고 다음 후보로 |
 | P11 | 12 srcset 비교 | `w` 디스크립터끼리, `x` 디스크립터끼리만 비교한다. `w` 후보가 하나라도 있으면 `w` 최대, 없으면 `x` 최대, 디스크립터가 없으면 `1x`. 고른 후보는 P10 으로 해석 |
+| P12 | (추가) microdata 통화 | `[itemprop="price"·"lowPrice"·"highPrice"]` 로 가격을 읽을 때 `[itemprop="priceCurrency"]`(`content` → 텍스트)를 통화로 쓴다. 같은 `itemscope` 안의 것 우선, 없으면 문서의 첫 번째. 가격 텍스트의 기호보다 우선(P1 의 JSON-LD·메타와 같은 규칙). 다른 셀렉터 가격에는 쓰지 않는다 |
 | — | 13 Content-Type · 14 재시도 · 15 SSRF 검사 중복 | 안건 1 로 해결(S7 · S6 · S1~S4). 파서는 네트워크를 모른다(H3) |
 | — | 16 응답 모양 | `decisions/api-response.md` 로 해결. `LinkPreviewDto { url, title, description, imageUrl, siteName, price, currency }` — 값이 없으면 `null`, 키 생략 없음 |
 
@@ -186,6 +187,8 @@
 ### 갱신 이력
 
 - 2026-12-12 안건 3 최초 결정
+- 2026-12-12 P12 추가(사용자: 읽는다) — P1·P2 구현 뒤 `price-data-attribute` 의 통화가 비는 것을 발견. 정답 1개 갱신
+- 2026-12-12 URL 길이 상한 2048 자(`shared/lib/validation` `HTTP_URL_MAX`) 사용자 확인 — 값은 유지. 화면에 표시할 때는 전체를 보여주지 않고 줄이거나 도메인만 보여준다(화면 작업, 사용자 담당)
 
 ## 안건 4 — 요청 빈도 제한의 코드 측 범위 (F12)
 
