@@ -59,6 +59,17 @@ describe('파서 시간 예산 — HTML 경로', () => {
     ],
     ['긴 제목', `<title>${'가'.repeat(LONG)}</title>`],
     ['형제 요소 2만 개', page('<div class="item"><span>1</span></div>'.repeat(20_000))],
+    // 트리 구성 상한(decisions/link-preview.md H5). 고치기 전: 깊이 6.4만 약 12초, 나머지 둘은 2MB 에서 2.5~4.3초
+    ['깊이 6.4만 겹', page('<div>'.repeat(64_000))],
+    [
+      '서식 요소 재구성 2만 번',
+      page(Array.from({ length: 20_000 }, (_, k) => `<b id="b${k}"></p><p>`).join('')),
+    ],
+    ['깨진 테이블 foster parenting 10만 번', page('<table><div>'.repeat(100_000))],
+    [
+      '형제 많은 곳 뒤 테이블의 밀려나는 텍스트',
+      page(`${'<i></i>'.repeat(50_000)}<table>${'x<!---->'.repeat(50_000)}`),
+    ],
   ])(`%s — ${BUDGET_MS}ms 안에 끝난다`, (_name, html) => {
     expect(elapsed(() => parseLinkPreview(html, URL))).toBeLessThan(BUDGET_MS)
   })

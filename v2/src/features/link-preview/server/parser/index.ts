@@ -1,7 +1,6 @@
 import 'server-only'
 
-import { load } from 'cheerio'
-
+import { loadBounded } from './bounded-load'
 import { itempropValue } from './dom'
 import { extractImageUrl } from './image'
 import { extractPrice } from './price'
@@ -10,6 +9,7 @@ import { cleanText } from './text'
 // URL 메타데이터 파서 — 기존 앱 `lib/services/url-metadata.ts` 의 `parseHtmlMetadata` 이식(FEATURES F18 "유지").
 // 순수 함수: HTML 문자열과 그 페이지의 URL 을 받아 제목·설명·이미지·가격·사이트명을 뽑는다. 네트워크를 모른다
 // (요청·인코딩은 shared/lib/safe-fetch — decisions/link-preview.md H3. cheerio 는 `load` 만 쓴다).
+// 파싱은 트리 깊이·foster parenting 형제 상한을 둔 `loadBounded` 로 한다(H5) — 상한에 닿으면 앞부분만으로 뽑는다.
 //
 // 이 커밋은 [이식]이다 — 기존 파서의 결함도 그대로 옮겼고(`__fixtures__/README.md` 결함 목록),
 // fixture 정답과 같은 결과를 낸다. 결함은 link-preview 안건 3(P1~P11)에 따라 항목별 커밋으로 고친다.
@@ -29,7 +29,7 @@ export type ParsedLinkPreview = {
 }
 
 export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
-  const $ = load(html)
+  const { $ } = loadBounded(html)
 
   const title =
     $('meta[property="og:title"]').attr('content') ||
