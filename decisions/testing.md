@@ -7,7 +7,7 @@
 | T1 | 반드시 테스트 | 순수 로직(Zod 스키마·메타데이터 파서·권한 판정·순서 계산·에러 매핑), 서비스 계층(실제 DB 통합 테스트), API 계약(응답이 `{data}`/`{error}` 스키마 준수), 핵심 흐름 E2E |
 | T2 | 테스트하지 않음 | 단순 렌더·스냅샷, 스타일, 라이브러리 자체 동작. 상호작용 UI는 E2E로 확인 |
 | T3 | "테스트 없는 기능 금지"의 정의 | 새 서비스 함수·API·순수 로직은 같은 PR에 테스트 동반. 화면은 `audit/FEATURES.md` 동등성 확인 방법(E2E) 필수 |
-| T4 | 커버리지 80% 대상 | `src/shared/lib/**`, `src/features/*/schema.ts`, `src/features/*/server/service.ts`. Vitest v8 커버리지, CI에서 80% 미만이면 실패 |
+| T4 | 커버리지 80% 대상 | `src/shared/lib/**`, `src/features/*/schema.ts`, `src/features/*/server/service.ts`, `src/features/*/server/parser/**`(2026-12-12 추가). Vitest v8 커버리지, CI에서 80% 미만이면 실패 |
 | T5 | 통합 테스트 DB | Docker Postgres — 로컬(Docker 설치·실행 확인 2026-09-27)과 CI(GitHub Actions service container). 테스트마다 깨끗한 DB. 구현(2026-11-15): Vitest `globalSetup`(`vitest.global-setup.mts`)이 테스트 DB 에 TCP 로 닿으면 `prisma migrate deploy` 를 자동 적용하고 못 닿으면 안내 후 통합 파일만 skip. 통합 테스트는 `beforeEach` 에서 `server/test-db.resetTestDatabase`(public 스키마 전체 TRUNCATE, `_prisma_migrations` 제외, 로컬 호스트 + DB 이름 `linklet_test` + NODE_ENV=test 3중 가드, 테스트 파일 밖 import 는 ESLint 금지)로 비운다. 시드 데이터에 의존하지 않고 fixture 는 테스트가 만든다. CI(2026-11-22): `v2-ci.yml` quality 잡의 `postgres:17-alpine` service container 를 호스트 5434 로 매핑해 같은 setup 이 그대로 맞고, test 단계는 `LINKLET_REQUIRE_TEST_DB=1` 로 테스트 DB 에 닿지 않으면 skip 대신 실패한다(컨테이너 깨짐이 조용히 통과하는 일 방지) |
 | T10 | 테스트 DB 접속 키 | 별도 `TEST_DATABASE_URL` 없음. Vitest `setupFiles` 가 `DATABASE_URL`·`DATABASE_URL_UNPOOLED` 를 테스트 DB(로컬 5434 `linklet_test`, CI service container) 값으로 덮는다. 덮기 전 들어 있던 값의 호스트가 localhost 가 아니면 즉시 실패(값 출력 금지) — dev·원격 DB 에 테스트가 붙는 사고 방지. env 스키마·`server/db.ts` 에 테스트 분기 없음 |
 | T11 | 통합 테스트 직렬 실행 | Vitest `test.projects` 두 개 — `unit`(통합 제외, 파일 병렬) / `integration`(`*.integration.test.ts` 만, `fileParallelism: false`). 통합 파일은 `beforeEach` 에서 테스트 DB 전체를 TRUNCATE 하므로 병렬이면 서로 지운 데이터를 본다. `globalSetup`(migrate deploy)은 integration 에만, `setupFiles`(T10)·alias 는 root 상속, 커버리지는 root 에서 합산. 통합 파일은 자기 데이터만 다루려 애쓰지 않아도 된다(직렬이 격리를 보장). `pnpm vitest run --project integration` 으로 따로 돌릴 수 있다 |
@@ -67,3 +67,7 @@ E2E 인증: Google OAuth는 자동화하지 않는다. 테스트 DB에 시드한
 - 2026-11-23 T12 v2 E2E CI 실행 — 별도 잡·병렬 (사용자: CI E2E 단계 진행 지시. 기각: quality 잡의 마지막 step — 빌드를 한 번만 하지만 E2E 가 lint·테스트 뒤에만 돌아 피드백이 늦고 한 잡의 timeout 을 나눠 쓴다 / `needs: quality` 직렬 — 깨진 PR 에 E2E 비용을 아끼지만 정상 PR 에서 매번 합산 시간. 빌드 중복은 받아들인다: E2E 빌드는 `LINKLET_E2E=1` 이라 quality 빌드와 산출물이 다르다)
 - 2026-11-24 T13 v2 E2E 서버 DB·세션 주입 — 통합 테스트 DB 재사용 + TLS 가드 로컬 예외 + 시드 세션 행·테스트 코드 서명 쿠키 (사용자: 3건 모두 추천안. 기각: 별도 linklet_e2e DB / next dev / NODE_ENV=test / Postgres TLS / E2E 전용 세션 엔드포인트). T12 의 "DB 없이 돈다" 메모 해소. 구현 2026-11-25 `fd93e39`~`c20bd32`(tester)
 - 2026-11-28 T13 security-reviewer Phase 2 검토 — TLS 가드 로컬 예외 우회 없음(변형 23종), 고정 더미 시크릿·시드 토큰의 운영 유입 경로 없음. 반영: 더미 시크릿을 `shared/config/dummy-secrets.ts` 로 모으고 배포 운영에서 거부(`c73c207`). 후속 2건(외부 키 공백 덮기·reuseExistingServer)은 tester-todo
+
+### 갱신 이력
+
+- 2026-12-12 T4 에 `features/*/server/parser/**` 추가(사용자: 파서 폴더 추가) — F18 파서가 서비스 밖 폴더라 측정에서 빠져 있었다. 추가 시점 수치 98.23/94.83/100/99.42. 기각: `features/*/server/**` 전체(메인 추천 — repository 까지 포함)
