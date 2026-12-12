@@ -68,6 +68,8 @@ describe('파서 시간 예산 — HTML 경로', () => {
       page(Array.from({ length: 20_000 }, (_, k) => `<b id="b${k}"></p><p>`).join('')),
     ],
     ['깨진 테이블 foster parenting 10만 번', page('<table><div>'.repeat(100_000))],
+    // 노드 수 상한(H5). 고치기 전: 요소 150만 개·힙 1.25GB
+    ['서식 요소 재구성으로 불어나는 요소 2MB', page('<dd><b>'.repeat(300_000))],
     [
       '형제 많은 곳 뒤 테이블의 밀려나는 텍스트',
       page(`${'<i></i>'.repeat(50_000)}<table>${'x<!---->'.repeat(50_000)}`),

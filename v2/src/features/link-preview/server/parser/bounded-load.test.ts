@@ -3,10 +3,10 @@ import { join } from 'node:path'
 import { load } from 'cheerio'
 import { describe, expect, it } from 'vitest'
 
-import { loadBounded, MAX_FOSTER_SIBLINGS, MAX_TREE_DEPTH } from './bounded-load'
+import { loadBounded, MAX_FOSTER_SIBLINGS, MAX_TREE_DEPTH, MAX_TREE_NODES } from './bounded-load'
 import type { Dom } from './dom'
 
-// decisions/link-preview.md H5 — parse5 가 만드는 트리의 깊이·foster parenting 형제 수에 상한을 두고, 닿으면 앞부분만 남긴다.
+// decisions/link-preview.md H5 — parse5 가 만드는 트리의 깊이·foster parenting 형제 수·노드 수에 상한을 두고, 닿으면 앞부분만 남긴다.
 
 const FIXTURES_DIR = join(import.meta.dirname, '..', '__fixtures__')
 const fixtureFiles = readdirSync(FIXTURES_DIR).filter((file) => file.endsWith('.html'))
@@ -121,11 +121,51 @@ describe('loadBounded — foster parenting 형제 상한', () => {
   })
 })
 
+/** html·head·body 3개 뒤 `<body>` 안에 `<i>` 를 n 개 — 요소는 모두 3 + n 개 */
+const flatItalics = (n: number) => `<html><head></head><body>${'<i></i>'.repeat(n)}</body></html>`
+
+describe('loadBounded — 노드 수 상한', () => {
+  it(`요소가 ${MAX_TREE_NODES} 개이면 자르지 않는다`, () => {
+    const { $, truncated } = loadBounded(flatItalics(MAX_TREE_NODES - 3))
+    expect(truncated).toBe(false)
+    expect($('*')).toHaveLength(MAX_TREE_NODES)
+  })
+
+  it(`${MAX_TREE_NODES + 1} 번째 노드부터 버린다`, () => {
+    const { $, truncated } = loadBounded(flatItalics(MAX_TREE_NODES - 2))
+    expect(truncated).toBe(true)
+    expect($('*')).toHaveLength(MAX_TREE_NODES)
+  })
+
+  it('서식 요소 재구성으로 불어나는 요소도 잡는다 — 앞부분의 head 메타는 그대로', () => {
+    // `<dd><b>` 반복은 dd 마다 b 를 다시 열어 2MB 가 요소 150만 개가 된다(상한 전 힙 1.2GB)
+    const html =
+      '<html><head><title>T</title><meta property="og:title" content="OG"></head><body>' +
+      '<dd><b>'.repeat(MAX_TREE_NODES)
+    const { $, truncated } = loadBounded(html)
+    expect(truncated).toBe(true)
+    expect($('*')).toHaveLength(MAX_TREE_NODES)
+    expect($('title').text()).toBe('T')
+    expect($('meta[property="og:title"]').attr('content')).toBe('OG')
+  })
+
+  it('주석도 센다', () => {
+    const { $, truncated } = loadBounded(`<body>${'<!---->'.repeat(MAX_TREE_NODES)}`)
+    expect(truncated).toBe(true)
+    expect($('body').contents()).toHaveLength(MAX_TREE_NODES - 3)
+  })
+})
+
 describe('loadBounded — 호출 사이 상태 없음', () => {
   it('잘린 다음 호출도 처음부터 파싱한다', () => {
     expect(loadBounded(nestedDivs(MAX_TREE_DEPTH)).truncated).toBe(true)
     const { $, truncated } = loadBounded('<title>다음</title>')
     expect(truncated).toBe(false)
     expect($('title').text()).toBe('다음')
+  })
+
+  it('노드 수는 호출마다 처음부터 센다', () => {
+    expect(loadBounded(flatItalics(MAX_TREE_NODES)).truncated).toBe(true)
+    expect(loadBounded(flatItalics(MAX_TREE_NODES - 3)).truncated).toBe(false)
   })
 })

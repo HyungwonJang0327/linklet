@@ -5,7 +5,7 @@ import { adapter } from 'parse5-htmlparser2-tree-adapter'
 
 import type { Dom } from './dom'
 
-// 상한을 둔 HTML 파싱 — decisions/link-preview.md H5 (security-reviewer 2026-12-12 H-1 (c)).
+// 상한을 둔 HTML 파싱 — decisions/link-preview.md H5 (security-reviewer 2026-12-12 H-1 (c)·메모리 증폭).
 // parse5 트리 구성은 열린 요소 깊이에 대해 제곱이라, 2MB 안에 깊게 중첩된 HTML 이면 파싱이 분 단위로 길어진다.
 // 파싱 전에 텍스트로 깊이를 추정하면 parse5 와 어긋나는 곳(서식 요소 재구성 등)이 우회로가 되므로,
 // cheerio 가 원래 쓰는 트리 어댑터를 감싸 parse5 가 **실제로 만드는 트리**에서 재고, 상한에 닿으면 그 자리에서 멈춘다.
@@ -22,6 +22,12 @@ export const MAX_TREE_DEPTH = 256
  * `<table><div>` 반복이나 형제가 많은 곳 뒤의 테이블에서 밀려나는 텍스트가 깊이와 무관하게 제곱이 된다
  */
 export const MAX_FOSTER_SIBLINGS = 1000
+/**
+ * 트리에 넣는 노드(요소·주석) 수 상한 — 넘기 직전까지 넣는다. 텍스트는 이웃 텍스트와 합쳐져 요소·주석 수를 넘지 못한다.
+ * 서식 요소 재구성(`<dd><b>` 반복 등)은 깊이·형제 상한 안에서도 입력 2MB 를 요소 150만 개·힙 1.2GB 로 키운다.
+ * 실제 상품 페이지는 수천 개, 10만 개면 힙 약 90MB (security-reviewer 2026-12-12 메모리 증폭)
+ */
+export const MAX_TREE_NODES = 100_000
 
 type TreeAdapter = typeof adapter
 type ParentNode = Parameters<TreeAdapter['appendChild']>[0]
@@ -63,6 +69,11 @@ export type BoundedDom = {
 
 export function loadBounded(html: string): BoundedDom {
   let document: DocumentNode | undefined
+  let nodes = 0
+  const guardNodeCount = () => {
+    if (nodes >= MAX_TREE_NODES) throw new ParseLimitReached()
+    nodes++
+  }
   const treeAdapter: TreeAdapter = {
     ...adapter,
     createDocument() {
@@ -71,11 +82,13 @@ export function loadBounded(html: string): BoundedDom {
     },
     appendChild(parent, child) {
       guardDepth(parent)
+      guardNodeCount()
       adapter.appendChild(parent, child)
     },
     insertBefore(parent, child, reference) {
       guardDepth(parent)
       guardFosterSiblings(parent)
+      guardNodeCount()
       adapter.insertBefore(parent, child, reference)
     },
     insertTextBefore(parent, text, reference) {
