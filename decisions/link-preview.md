@@ -85,6 +85,7 @@
 | H2 | 진입점 | 기본 진입점 `cheerio`(**parse5** 파서). `cheerio/slim`(htmlparser2 만) 은 쓰지 않는다 — 깨진 HTML 에서 두 파서의 트리가 달라 기존과 다른 결과가 날 수 있다. fixture 12쌍은 parse5 트리로 받은 정답 |
 | H3 | 사용 범위 | DOM 질의만. **`fromURL`·`loadBuffer`·`stringStream`·`decodeStream` 금지** — 네트워크·인코딩 복호화는 safe-fetch(S3·S7)가 맡고 파서는 문자열만 받는다(함정 2 "외부 URL 직접 fetch" 재발 방지). 리뷰 체크 항목(ESLint 로 named import 단위 금지는 어색해 두지 않는다) |
 | H4 | 타입·배치 | `@types/cheerio` 설치 안 함(1.x 자체 타입). import 는 `features/link-preview/server/parser/` 안에서만 — 서버 전용, 클라이언트 번들 무관 |
+| H5 | 파싱 상한 (2026-12-12) | `load(html, { treeAdapter })` 에 cheerio 가 원래 쓰는 `parse5-htmlparser2-tree-adapter` 를 감싼 어댑터를 넘긴다. 요소를 넣을 부모의 깊이(문서 루트 = 1)가 **256** 이상이거나, 기존 형제 앞에 끼워 넣을(`insertBefore`, foster parenting) 부모의 자식이 **1000** 개 이상이면 그 자리에서 파싱을 멈추고 **그때까지 만든 트리**로 질의한다(`load(document)`). 앞부분(`<head>` 메타 등)은 그대로 읽고 뒷부분은 버린다. 응답·로그는 바뀌지 않는다(잘림은 정상 결과) |
 
 ### 확인한 사실 (2026-11-29)
 
@@ -94,11 +95,17 @@
 ④ 대안 레지스트리 사실(`pnpm view`, 2026-11-29): htmlparser2 12.0.0(MIT, 관대한 비표준 파서, 셀렉터 없음) · node-html-parser 9.0.7(MIT, 비표준 트리·독자 `text`) · linkedom 0.18.15(ISC, **0.x** — 정식 버전 아님) · parse5 8.1.1(MIT, 표준 파서, 셀렉터 없음)
 ⑤ 기존 파서의 cheerio 사용: `load(html)` 1회, `$(selector)` 40여 개(속성·클래스·후손 셀렉터만, 가상 셀렉터 없음), `.attr` 27회·`.first` 20회·`.text` 11회 — `lib/services/url-metadata.ts` grep
 
+⑥ (2026-12-12, H5) cheerio 1.2.0 `parseWithParse5` 는 `options.treeAdapter ?? htmlparser2 어댑터` — 넘긴 어댑터를 그대로 쓴다(`dist/commonjs/parsers/parse5-adapter.js`). `load` 는 문자열 대신 domhandler 노드(Document)도 받는다
+⑦ (2026-12-12, H5) parse5 트리 구성은 열린 요소 깊이에 대해 제곱: 깊이 4천 54ms · 1.6만 833ms · 6.4만 12초(2MB 상한까지 채우면 분 단위). htmlparser2 모드도 제곱(6.4만 1.6초). `<table><div>` 반복은 깊이 4 인데 2MB 4.3초 — 어댑터 `insertBefore` 가 형제 목록을 `indexOf` 로 찾는다. 메인 로컬 측정(Node 24)
+⑧ (2026-12-12, H5) 감싼 어댑터 시제품: 2MB 공격 패턴 14종(깊은 중첩·foster parenting·서식 요소 재구성·template·svg foreignObject 등) 모두 파싱 + 셀렉터 0.45초 안. 최악은 깊이 250 블록 반복(잘리지 않음, 0.43초). fixture 12쌍은 지금과 같은 트리, `insertBefore` 호출 0회. `<p><b id=1></p><p><b id=2></p>…` 는 텍스트상 깊이 2 인데 서식 요소 재구성으로 실제 트리가 수천 단계 — 미리 훑는 방식으로는 못 잡는다
+
 ### 이유
 
 - F18 은 "유지" 처분(FEATURES)이고 동등성 확인 방법이 "fixture 세트에 대해 기존 구현과 같은 결과" 다. 파서 라이브러리를 바꾸면 트리·텍스트 추출 차이가 결함(안건 3)과 뒤섞여 "같은 결과" 판정이 흐려진다
 - 쇼핑몰 HTML 은 자주 깨져 있다. parse5 는 브라우저와 같은 복구 규칙이라 기존과 같은 트리를 받고, fixture 밖 사이트에서도 기존 추출률을 기대할 수 있다
 - 네트워크·인코딩을 파서에 주지 않으면 외부 요청 경로가 safe-fetch 하나로 남는다
+- (H5) 파서는 외부 HTML(최대 2MB, S6)을 동기로 처리해 이벤트 루프를 막는다. 상한을 parse5 가 실제로 만드는 트리에서 재면 공격자가 만든 HTML 과 상한 판정이 어긋날 수 없다. 잘라도 앞부분은 남아 `<head>` 의 og 메타는 그대로 읽힌다(security-reviewer 2026-12-12 H-1 (c), 사용자: 깊이 검사 후 자르기)
+- (H5) 256: 실제 페이지는 수십 단계(Lighthouse 경고 기준 32), 상한에서 2MB 최악 0.43초. 1000: foster parenting 은 깨진 테이블에서만 일어나고 fixture 는 0회
 
 ### 기각된 대안
 
@@ -109,9 +116,16 @@
 - `cheerio/slim` — 메모리 이점은 있으나 파서가 바뀜(H2)
 - `@types/cheerio` — 1.x 가 타입을 포함(기존 앱의 불필요 패키지)
 - 정확 고정 `1.2.0` — prisma 처럼 사유(RC 태그)가 없다. 다른 패키지와 같은 캐럿 규칙
+- (H5) 파싱 전 텍스트로 깊이 추정 — 처음 제안안. 서식 요소 재구성·raw text·foreign content·무시되는 닫는 태그 등 parse5 와 어긋나는 곳이 전부 우회로라, 막으려면 HTML5 트리 구성 규칙을 다시 구현해야 한다(⑧)
+- (H5) 깊이 초과 시 빈 결과 — 단순하지만 비정상 페이지는 제목도 못 얻는다
+- (H5) worker 시간 예산 — 알려지지 않은 CPU 문제까지 막지만 Next 번들링·Vercel 의 worker 파일 배포, 요청마다 시작 비용
+- (H5) 입력 크기만 줄이기 — 깊이 6.4만은 313KB 로 충분해 단독으로는 해결이 안 된다
+- (H5) htmlparser2(`cheerio/slim`) 로 교체 — 상수만 줄고 여전히 제곱(⑦), H2 위반
 
 ### 확장 지점
 
+- (H5) 다른 CPU 문제가 발견되면 같은 어댑터에 상한을 추가한다. 어댑터로 못 잡는 종류면 worker 시간 예산을 다시 검토한다
+- (H5) cheerio 가 `parse5-htmlparser2-tree-adapter` 메이저를 올리면 함께 올린다 — 두 버전이 갈리면 노드 타입이 어긋난다
 - 파서를 바꿔야 하면(예: 메모리) fixture 12쌍 + 안건 3 갱신 정답으로 재측정한 뒤 H1·H2 를 갱신한다. 파서 모듈은 `parseLinkPreview(html, url)` 순수 함수 뒤에 숨어 있어 호출자 변경 없음
 - cheerio 2.x 가 나오면 릴리스 노트에서 `load`·`attr`·`text` 변경을 확인하고 fixture 테스트로 검증
 
@@ -122,6 +136,7 @@
 ### 갱신 이력
 
 - 2026-11-29 안건 2 최초 결정
+- 2026-12-12 H5 파싱 상한 추가(사용자: 깊이 검사 후 자르기 → 실제 트리 측정 방식 승인) — security-reviewer H-1 (c)
 
 ## 안건 3 — 기존 파서 결함 16개 처리 (F18)
 
