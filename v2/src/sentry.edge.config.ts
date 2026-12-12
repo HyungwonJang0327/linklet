@@ -17,6 +17,8 @@ Sentry.init({
   environment: process.env.NODE_ENV,
   dataCollection: SENTRY_DATA_COLLECTION,
   integrations: dropIntegrations,
+  // 외부 요청에 추적 헤더를 붙이지 않는다 — 서버(server/sentry-options.ts)와 같은 이유, security-reviewer 2026-12-12 M-1
+  tracePropagationTargets: [],
   beforeSend: scrubEvent,
   beforeBreadcrumb: scrubBreadcrumb,
 })
