@@ -177,3 +177,66 @@ describe('parseLinkPreview — 가격은 숫자와 통화로 (P1·P2)', () => {
     expect(result).not.toHaveProperty('currency')
   })
 })
+
+describe('parseLinkPreview — microdata 통화 (P12)', () => {
+  const body = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
+  const priceOf = (inner: string) => {
+    const { price, currency } = parseLinkPreview(body(inner), URL)
+    return { price, currency }
+  }
+  const offer = (inner: string) =>
+    `<div itemprop="offers" itemscope itemtype="https://schema.org/Offer">${inner}</div>`
+
+  it('priceCurrency 의 content 를 읽는다', () => {
+    const html = offer(
+      '<meta itemprop="price" content="12000"><meta itemprop="priceCurrency" content="KRW">',
+    )
+    expect(priceOf(html)).toEqual({ price: '12000', currency: 'KRW' })
+  })
+
+  it('content 가 없으면 텍스트, 소문자 코드도 받는다', () => {
+    const html = offer(
+      '<span itemprop="price">24.99</span> <span itemprop="priceCurrency">eur</span>',
+    )
+    expect(priceOf(html)).toEqual({ price: '24.99', currency: 'EUR' })
+  })
+
+  it('priceCurrency 가 가격 텍스트의 기호보다 우선한다', () => {
+    const html = offer(
+      '<span itemprop="price">$45.00</span><meta itemprop="priceCurrency" content="CAD">',
+    )
+    expect(priceOf(html)).toEqual({ price: '45.00', currency: 'CAD' })
+  })
+
+  it('priceCurrency 가 없으면 가격 텍스트의 기호를 쓴다', () => {
+    expect(priceOf(offer('<span itemprop="price">₩45,000</span>'))).toEqual({
+      price: '45000',
+      currency: 'KRW',
+    })
+  })
+
+  it('모르는 통화 값이면 currency 는 없다', () => {
+    const html = offer(
+      '<meta itemprop="price" content="12000"><meta itemprop="priceCurrency" content="won">',
+    )
+    expect(priceOf(html)).toEqual({ price: '12000', currency: undefined })
+  })
+
+  it('같은 Offer 안의 통화를 다른 Offer 의 것보다 먼저 쓴다', () => {
+    const html =
+      '<div itemscope><meta itemprop="priceCurrency" content="USD"></div>' +
+      offer('<meta itemprop="price" content="12000"><meta itemprop="priceCurrency" content="KRW">')
+    expect(priceOf(html)).toEqual({ price: '12000', currency: 'KRW' })
+  })
+
+  it('itemscope 밖에 따로 있는 통화도 읽는다', () => {
+    const html =
+      '<meta itemprop="price" content="5000"><meta itemprop="priceCurrency" content="JPY">'
+    expect(priceOf(html)).toEqual({ price: '5000', currency: 'JPY' })
+  })
+
+  it('itemprop 이 아닌 셀렉터 가격에는 쓰지 않는다', () => {
+    const html = '<div class="price">29,900</div><meta itemprop="priceCurrency" content="KRW">'
+    expect(priceOf(html)).toEqual({ price: '29900', currency: undefined })
+  })
+})

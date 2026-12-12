@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { type Dom, itempropValue } from './dom'
+import { type Dom, itempropValue, type Selection } from './dom'
 import { extractPriceFromJsonLd } from './json-ld'
 import { type ParsedPrice, parsePriceText, parseStructuredPrice } from './price-format'
 
@@ -70,6 +70,18 @@ function priceFromMeta($: Dom): ParsedPrice | undefined {
 }
 
 /**
+ * microdata 가격 — 값은 `content` 속성 또는 텍스트(P5), 통화는 `itemprop="priceCurrency"`(P12).
+ * 통화는 같은 `itemscope`(Offer) 안의 것을 먼저 보고, 없으면 문서의 첫 번째 것을 쓴다.
+ * `priceCurrency` 가 있으면 가격 텍스트의 기호(`$`)보다 우선한다 — JSON-LD·메타와 같은 규칙.
+ */
+function microdataPrice($: Dom, element: Selection): ParsedPrice {
+  const scoped = element.closest('[itemscope]').find('[itemprop="priceCurrency"]').first()
+  const currencyElement = scoped.length > 0 ? scoped : $('[itemprop="priceCurrency"]').first()
+  const currency = currencyElement.length > 0 ? itempropValue(currencyElement) : undefined
+  return parseStructuredPrice(itempropValue(element), currency)
+}
+
+/**
  * 가격을 숫자(10진 문자열)와 통화(ISO 4217)로 돌려준다(decisions/link-preview.md P1·P2).
  * 숫자를 읽을 수 없는 후보는 건너뛰고 다음 후보를 본다. 끝까지 없으면 undefined.
  * 통화만 못 정한 경우 `currency` 는 null 이다.
@@ -81,9 +93,9 @@ export function extractPrice($: Dom): ParsedPrice | undefined {
   for (const selector of PRICE_SELECTORS) {
     const element = $(selector).first()
     if (element.length > 0) {
-      // microdata 는 값이 `content` 속성에 있을 수 있다(P5)
-      const raw = selector.startsWith('[itemprop') ? itempropValue(element) : element.text()
-      const parsed = parsePriceText(raw)
+      const parsed = selector.startsWith('[itemprop')
+        ? microdataPrice($, element)
+        : parsePriceText(element.text())
       if (parsed.price !== null) return parsed
     }
   }
