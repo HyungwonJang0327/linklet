@@ -16,6 +16,7 @@ v2 에서 F18(URL 메타데이터 파서)을 이식할 때 "같은 HTML → 같�
 > | P5   | 6 microdata `content` 무시          | `price-data-attribute`(description 이 `.product-description` 텍스트 대신 `<meta itemprop="description" content>` 값 — fixture 안의 문구 "텍스트가 없어 무시됨" 은 기존 동작을 적은 것이고 이제는 읽힌다. price 는 `12000` 그대로지만 출처가 `data-price` 속성에서 `<meta itemprop="price" content>` 로 바뀌었다) | 2026-12-12 |
 > | P10  | 11 프로토콜 상대 경로 `https:` 고정 | 없음 — fixture 는 전부 https 페이지라 결과가 같다. http 페이지·`data:` 후보는 `parser/image.test.ts`                                                                                                                                                                                                             | 2026-12-12 |
 > | P11  | 12 srcset `w`·`x` 혼합 비교         | 없음 — `relative-image-srcset` 은 `w` 후보만 있어 결과가 같다. 혼합·URL 안 쉼표는 `parser/srcset.test.ts`                                                                                                                                                                                                        | 2026-12-12 |
+> | P9   | 10 이미지 선택이 우연               | 없음 — 범용 fallback(첫 `img[alt]`·첫 `img`)에 기대던 fixture 가 없다. `coupang-like` 는 상품 셀렉터 `img[alt][src*="product"]`(유지)에서 나온다. `og-generic` 의 "대체 이미지(무시되어야 함)" `<img>` 는 이제 후보조차 아니다                                                                                   | 2026-12-12 |
 
 ## 구성
 
@@ -71,7 +72,7 @@ fixture 로 고정된 것은 이름을 적었다. 나머지는 코드 관찰.
 7. **엔티티 이중 디코드** (고침 — P6) — cheerio 가 이미 디코드한 속성값에 `cleanText` 가 `&amp;`→`&` 등을 한 번 더 적용. `&amp;amp;` → `&` (`entities-whitespace`)
 8. **siteName 미정리** (고침 — P7) — 연속 공백·NBSP 유지, `twitter:site` 계정 핸들(`naverlikestore`)을 사이트명으로 사용 (`entities-whitespace`·`naver-like`)
 9. **빈 결과도 `success: true`** — 제목·설명·이미지가 전부 없으면 1s·2s 대기하며 같은 URL 을 3회 fetch 한 뒤 `url`·`siteName` 만 든 결과를 성공으로 반환. 호출자가 "추출 실패" 를 구분할 수 없고, 응답 지연 3s (`no-metadata`)
-10. **이미지 선택이 우연에 의존** — `img[alt][src*="product"]` 가 URL 경로 `products/` 에 매칭. OG 가 없는 사이트는 어떤 이미지가 뽑힐지 클래스명·경로 우연에 달림 (`coupang-like`)
+10. **이미지 선택이 우연에 의존** (고침 — P9: 범용 fallback 제거, 상품 셀렉터는 유지) — `img[alt][src*="product"]` 가 URL 경로 `products/` 에 매칭. OG 가 없는 사이트는 어떤 이미지가 뽑힐지 클래스명·경로 우연에 달림 (`coupang-like`)
 11. **프로토콜 상대 경로는 무조건 `https:`** (고침 — P10) — 페이지가 `http` 여도 `https` 로 고정 (`coupang-like`·`11st-like`, 코드)
 12. (고침 — P11) `srcset` 의 `w` 와 `x` 디스크립터를 같은 수로 비교 (`300w` > `2x`). 상대 `srcset` 후보는 최고 해상도 하나만 (`relative-image-srcset`, 코드)
 13. `Content-Type` 이 `text/html` 을 포함하지 않으면 실패 — `application/xhtml+xml` 미지원 (코드)
