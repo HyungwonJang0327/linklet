@@ -8,11 +8,12 @@ v2 에서 F18(URL 메타데이터 파서)을 이식할 때 "같은 HTML → 같�
 >
 > **정답 갱신 현황** — `decisions/link-preview.md` 안건 3(P1~P11)에 따라 고친 결함은 아래 목록에 "고침" 으로 표시하고, 해당 fixture 의 정답은 **v2 파서 출력**으로 바꿨다. 갱신된 fixture 는 `collect.mjs --check`(기존 파서 출력과 비교)에서 `differ` 로 나오는 것이 정상이다 — `collect.mjs` 를 `--check` 없이 실행하면 갱신한 정답을 기존 출력으로 덮어쓰므로 실행하지 않는다.
 >
-> | 결정 | 결함              | 정답이 바뀐 fixture                                                                                                                                                                                           | 날짜       |
-> | ---- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-> | P6   | 7 이중 디코드     | `entities-whitespace`(title `Salt &amp; Pepper…`)                                                                                                                                                             | 2026-12-12 |
-> | P7   | 8 siteName 미정리 | `entities-whitespace`(siteName `Example Shop US`), `naver-like`(siteName 호스트명 `naver-like.example-shop.test`)                                                                                             | 2026-12-12 |
-> | P4   | 5 `@graph` 미지원 | `json-ld-graph`(price `€19,99`(셀렉터) → `EUR 24.99`(JSON-LD). 이 fixture 가 고정하던 "유로 소수점 콤마·공백 뒤 기호" 셀렉터 경로는 더 이상 fixture 로 지나가지 않는다 — P1 가격 변환 단위 테스트에서 다룬다) | 2026-12-12 |
+> | 결정 | 결함                       | 정답이 바뀐 fixture                                                                                                                                                                                                                                                                                              | 날짜       |
+> | ---- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+> | P6   | 7 이중 디코드              | `entities-whitespace`(title `Salt &amp; Pepper…`)                                                                                                                                                                                                                                                                | 2026-12-12 |
+> | P7   | 8 siteName 미정리          | `entities-whitespace`(siteName `Example Shop US`), `naver-like`(siteName 호스트명 `naver-like.example-shop.test`)                                                                                                                                                                                                | 2026-12-12 |
+> | P4   | 5 `@graph` 미지원          | `json-ld-graph`(price `€19,99`(셀렉터) → `EUR 24.99`(JSON-LD). 이 fixture 가 고정하던 "유로 소수점 콤마·공백 뒤 기호" 셀렉터 경로는 더 이상 fixture 로 지나가지 않는다 — P1 가격 변환 단위 테스트에서 다룬다)                                                                                                    | 2026-12-12 |
+> | P5   | 6 microdata `content` 무시 | `price-data-attribute`(description 이 `.product-description` 텍스트 대신 `<meta itemprop="description" content>` 값 — fixture 안의 문구 "텍스트가 없어 무시됨" 은 기존 동작을 적은 것이고 이제는 읽힌다. price 는 `12000` 그대로지만 출처가 `data-price` 속성에서 `<meta itemprop="price" content>` 로 바뀌었다) | 2026-12-12 |
 
 ## 구성
 
@@ -64,7 +65,7 @@ fixture 로 고정된 것은 이름을 적었다. 나머지는 코드 관찰.
 3. **가격 범위는 첫 값만** — `₩45,000 ~ ₩52,000` → `₩45,000` (`relative-image-srcset`)
 4. **유럽식 소수점 콤마** `19,99` 를 그대로 둠 — 숫자화하면 1999 로 오해 (`json-ld-graph`)
 5. **JSON-LD `@graph` 미지원** (고침 — P4) — `@graph` 안의 `Product` 를 못 찾고 셀렉터 가격(다른 값)으로 떨어짐 (`json-ld-graph`)
-6. **microdata `content` 속성 무시** — `<meta itemprop="price" content="12000">`·`<meta itemprop="description" content>` 는 `.text()` 가 비어 스킵. `[itemprop="image"]` 만 `content` 를 읽는다 (`price-data-attribute`)
+6. **microdata `content` 속성 무시** (고침 — P5) — `<meta itemprop="price" content="12000">`·`<meta itemprop="description" content>` 는 `.text()` 가 비어 스킵. `[itemprop="image"]` 만 `content` 를 읽는다 (`price-data-attribute`)
 7. **엔티티 이중 디코드** (고침 — P6) — cheerio 가 이미 디코드한 속성값에 `cleanText` 가 `&amp;`→`&` 등을 한 번 더 적용. `&amp;amp;` → `&` (`entities-whitespace`)
 8. **siteName 미정리** (고침 — P7) — 연속 공백·NBSP 유지, `twitter:site` 계정 핸들(`naverlikestore`)을 사이트명으로 사용 (`entities-whitespace`·`naver-like`)
 9. **빈 결과도 `success: true`** — 제목·설명·이미지가 전부 없으면 1s·2s 대기하며 같은 URL 을 3회 fetch 한 뒤 `url`·`siteName` 만 든 결과를 성공으로 반환. 호출자가 "추출 실패" 를 구분할 수 없고, 응답 지연 3s (`no-metadata`)
