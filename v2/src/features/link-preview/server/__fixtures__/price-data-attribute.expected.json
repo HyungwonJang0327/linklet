@@ -6,6 +6,7 @@
     "description": "메타 설명(텍스트가 없어 무시됨)",
     "imageUrl": "https://cdn.example-shop.test/mat/large.jpg",
     "price": "12000",
+    "currency": "KRW",
     "siteName": "example-shop.test"
   }
 }
