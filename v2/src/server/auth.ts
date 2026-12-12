@@ -32,6 +32,16 @@ import { logger } from './logger'
 
 const DAY_SECONDS = 60 * 60 * 24
 
+/**
+ * `/api/auth/*` 요청 빈도 제한 — FEATURES F12, decisions/link-preview.md R5.
+ * - 저장은 DB(`rate_limits`): 서버리스 인스턴스는 메모리를 공유하지 않아 기본값(memory)이면 인스턴스마다 따로 센다
+ * - 창·횟수는 Better Auth 기본값 그대로(10 초 100 회, `/sign-in*`·`/sign-up*` 등은 10 초 3 회) — 여기서 정하지 않는다
+ * - `enabled` 도 기본값: **운영(NODE_ENV=production)에서만 켜진다**. 개발·단위 테스트에서는 꺼져 있다
+ * - 초과 응답은 Better Auth 가 만든다: 429 `{ message }` + `X-Retry-After`(초). 우리 `{ error }` 모양이 아니다(api-response 예외, R2·R6)
+ * - 다른 경로(`/api/link-previews` 등)에는 적용되지 않는다
+ */
+export const AUTH_RATE_LIMIT = { storage: 'database' } as const
+
 export const auth = betterAuth({
   baseURL: env.NEXT_PUBLIC_APP_URL,
   secret: env.BETTER_AUTH_SECRET,
@@ -51,6 +61,7 @@ export const auth = betterAuth({
   advanced: {
     database: { generateId: false },
   },
+  rateLimit: AUTH_RATE_LIMIT,
   telemetry: { enabled: false },
   disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating'],
   logger: {
