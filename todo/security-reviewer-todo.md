@@ -36,7 +36,7 @@
 
 조치 범위(사용자 결정 2026-12-12): **이번 브랜치 = M-1·M-2·M-3·L-1·L-2 + 차단 규칙 로그(link-preview L6, 결정 변경 확인 후)**. L-3~L-6 은 표시한 시점에.
 
-- [ ] M-1 Sentry 기본 통합(undici 계측)이 safe-fetch 외부 요청에 `sentry-trace`·`baggage` 헤더를 붙이거나 URL 을 breadcrumb 으로 남길 가능성 — **미확인**, 로컬 서버로 수신 헤더를 단정하는 테스트로 확인 필요
+- [x] (해결 2026-12-13, `7d2f3ce`·`35d0833`·`7189462` — 실측: 헤더·breadcrumb 둘 다 있었다. `tracePropagationTargets: []` + NodeFetch `breadcrumbs: false`, 수신 헤더 테스트 4건) M-1 Sentry 기본 통합(undici 계측)이 safe-fetch 외부 요청에 `sentry-trace`·`baggage` 헤더를 붙이거나 URL 을 breadcrumb 으로 남길 가능성 — **미확인**, 로컬 서버로 수신 헤더를 단정하는 테스트로 확인 필요
 - [ ] M-2 Better Auth 가 IP 를 못 구하면 `/sign-in*` 10초 3회를 전 사용자가 공유(로그인 전역 잠금 가능) — `advanced.ipAddress.ipAddressHeaders` 를 코드에 명시할지(R8 은 배포 후 로그 확인뿐)
 - [ ] M-3 `imageUrl` 이 내부 주소·userinfo URL 을 그대로 통과(P10 은 스킴만 본다) — `resolveImageUrl` 에 userinfo 거부·숫자 IP `isBlockedIp`·호스트 접미사·2048 상한. F20 에 "이미지는 safe-fetch 변형으로만, `next/image` 원격 패턴 금지" 명시
 - [ ] L-1 DTO 문자열 길이 상한 없음(title 등 최대 ~2MB, `price` 소수부 무제한)
@@ -45,5 +45,5 @@
 - [ ] (미룸 — 실해 없음, 안건 1 재검토 때) L-4 IPv6 가 차단 목록 방식 — `2000::/3` 밖 미할당 대역 등 허용(실해 없음). "`2000::/3` 만 허용 후 차감" 으로 전환할지
 - [ ] (미룸 — Phase 4 첫 쓰기 API 전) L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
 - [ ] (미룸 — 탈퇴 기능(F32·설정) 구현 때) L-6 `request_rate_limits` 에 탈퇴 후에도 `link-preview:{userId}` 행이 남음 — 탈퇴 처리에서 삭제
-- [ ] 차단 규칙 종류를 서버 로그에(link-preview L6, 사용자 결정 2026-12-12 — S10·L3 변경이라 구현 전 확인) — safe-fetch 실패 결과에 내부용 규칙 종류, 서비스 `link_preview.fetch_failed` 줄에 기록, 응답 불변 / 커밋: `feat(link-preview): 차단 규칙 종류를 서버 로그에`
+- [ ] 차단 규칙 종류를 서버 로그에(link-preview L6, 사용자 결정 2026-12-12, 결정 변경 확인 2026-12-13 `8ec221c`) — safe-fetch 실패 결과에 내부용 규칙 종류, 서비스 `link_preview.fetch_failed` 줄에 기록, 응답 불변 / 커밋: `feat(link-preview): 차단 규칙 종류를 서버 로그에`
 - Info: 400/502 구분은 현재 수용 가능(내부 DNS 를 쓰는 호스팅으로 옮기면 재검토) · 다계정 우회는 WAF(R7) 몫 · 로그 호스트명이 개인 서브도메인이면 사람을 가리킬 수 있음(L1 전제의 한계) · 비표준 포트로 리다이렉트하는 정상 쇼핑몰은 `not_allowed` 로 보임
