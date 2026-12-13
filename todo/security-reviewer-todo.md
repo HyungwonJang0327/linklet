@@ -43,7 +43,7 @@
 - [x] (해결 2026-12-13, `3d419ba`·`1352c2d` — link-preview P14, 사용자: 목록 방식. 제어 문자·bidi 제어 12자·ZWSP·WJ·BOM 제거, ZWJ·ZWNJ 유지. 제목·설명·사이트명 전부. `dangerouslySetInnerHTML` 금지는 user-todo) L-2 title·siteName 의 bidi·제로폭·제어 문자 통과 — `cleanText` 에서 제거, 화면은 `dangerouslySetInnerHTML` 금지(사용자 화면 작업에 전달)
 - [ ] (미룸 — DNS 지연이 실측될 때 S3 갱신과 함께) L-3 `dns.lookup` 은 libuv 스레드풀·취소 불가 — 느린 DNS 로 인스턴스 지연(추정). c-ares `Resolver` 교체는 S3 갱신 필요
 - [ ] (미룸 — 실해 없음, 안건 1 재검토 때) L-4 IPv6 가 차단 목록 방식 — `2000::/3` 밖 미할당 대역 등 허용(실해 없음). "`2000::/3` 만 허용 후 차감" 으로 전환할지
-- [ ] (미룸 — Phase 4 첫 쓰기 API 전) L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
+- [ ] (결정 2026-12-13 — error-handling E7, 사용자: 추천대로. 구현 뒤 체크) L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
 - [ ] (미룸 — 탈퇴 기능(F32·설정) 구현 때) L-6 `request_rate_limits` 에 탈퇴 후에도 `link-preview:{userId}` 행이 남음 — 탈퇴 처리에서 삭제
 - [x] (해결 2026-12-13, `78fcfd3`·`b3dffa3`·`0c72d77`·`86c1f42` — 필드 `rule`(invalid-url·scheme·userinfo·port·host-name·ip-literal·resolved-ip)·`hop`(0 입력 주소, 1~3 리다이렉트 대상). 차단된 IP·범위는 담지 않음, 응답 불변 테스트) 차단 규칙 종류를 서버 로그에(link-preview L6, 사용자 결정 2026-12-12, 결정 변경 확인 2026-12-13 `8ec221c`) — safe-fetch 실패 결과에 내부용 규칙 종류, 서비스 `link_preview.fetch_failed` 줄에 기록, 응답 불변 / 커밋: `feat(link-preview): 차단 규칙 종류를 서버 로그에`
 - Info: 400/502 구분은 현재 수용 가능(내부 DNS 를 쓰는 호스팅으로 옮기면 재검토) · 다계정 우회는 WAF(R7) 몫 · 로그 호스트명이 개인 서브도메인이면 사람을 가리킬 수 있음(L1 전제의 한계) · 비표준 포트로 리다이렉트하는 정상 쇼핑몰은 `not_allowed` 로 보임
