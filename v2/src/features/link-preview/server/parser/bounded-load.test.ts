@@ -89,12 +89,14 @@ describe('loadBounded — 깊이 상한', () => {
     expect($('.after')).toHaveLength(0)
   })
 
+  // 로컬 커버리지 실행 약 1초, CI(ubuntu-latest + 계측 + 파일 병렬)에서는 5초 기본 timeout 을 넘었다(2026-12-13 PR #32).
+  // 시간이 아니라 상한 동작을 보는 테스트라 timeout 만 늘린다 — 시간 상한은 time-budget.test.ts(decisions/testing.md T14)
   it('서식 요소 재구성으로 깊어지는 트리도 잡는다 — 텍스트상 깊이는 2', () => {
     const reopened = Array.from({ length: 2_000 }, (_, k) => `<b id="b${k}"></p><p>`).join('')
     const { $, truncated } = loadBounded(`<p>${reopened}x`)
     expect(truncated).toBe(true)
     expect(maxDepth($)).toBeLessThanOrEqual(MAX_TREE_DEPTH)
-  })
+  }, 20_000)
 })
 
 describe('loadBounded — foster parenting 형제 상한', () => {

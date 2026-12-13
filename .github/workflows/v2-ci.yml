@@ -59,6 +59,8 @@ jobs:
         env:
           # 테스트 DB(service container)에 닿지 않으면 skip 이 아니라 실패 — vitest.global-setup.mts
           LINKLET_REQUIRE_TEST_DB: "1"
+      # 시간 예산 테스트는 커버리지 계측 없이 따로 — 계측·파일 병렬이 시간을 3~5배 늘려 흔들렸다 (decisions/testing.md T14)
+      - run: pnpm test:budget
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

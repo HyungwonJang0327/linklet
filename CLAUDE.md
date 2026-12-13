@@ -287,14 +287,15 @@ pnpm lint                  # ESLint (any·접근성·import 경계 포함)
 pnpm format / format:check # Prettier
 pnpm typecheck             # next typegen && tsc --noEmit
 pnpm test                  # Vitest (src/**/*.test.ts)
-pnpm test:coverage         # 커버리지 — T4 대상 80% 미만이면 실패
+pnpm test:coverage         # 커버리지(unit·integration) — T4 대상 80% 미만이면 실패
+pnpm test:budget           # 시간 예산 테스트만, 계측 없이 (testing T14)
 pnpm test:e2e              # Playwright (e2e/, 포트 3002에 빌드·실행). 테스트 DB 선행(`pnpm db:test:up`), `pnpm test` 와 동시 실행 금지 — testing T13
 pnpm build
 pnpm db:up / db:down / db:down:clean   # 로컬 Docker Postgres (dev 5433 · test 5434, v2/README.md). prisma migrate dev 는 로컬 DB만, 운영 적용은 사용자가 직접
 pnpm db:migrate {snake_case} / db:seed   # 마이그레이션 + down.sql 생성 / 개발 시드 (둘 다 로컬 DB 가드, 우회 없음)
 ```
 
-CI(`.github/workflows/v2-ci.yml`)는 PR마다 `quality`(lint → format:check → typecheck → test:coverage → build)와 `e2e`(Playwright chromium, 기준선 제외)를 병렬로 돈다. 시크릿 스캔(`secret-scan.yml`)은 모든 PR·`main`·`develop` push. 두 워크플로 모두 `main`·`develop` push 에서도 돈다.
+CI(`.github/workflows/v2-ci.yml`)는 PR마다 `quality`(lint → format:check → typecheck → test:coverage → test:budget → build)와 `e2e`(Playwright chromium, 기준선 제외)를 병렬로 돈다. 시크릿 스캔(`secret-scan.yml`)은 모든 PR·`main`·`develop` push. 두 워크플로 모두 `main`·`develop` push 에서도 돈다.
 
 ### 기존 앱 (루트, 동결 — 비교·측정용)
 

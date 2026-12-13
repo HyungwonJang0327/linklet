@@ -53,6 +53,12 @@ describe('normalizeAmount', () => {
   ])('%s → null', (_name, input) => {
     expect(normalizeAmount(input)).toBeNull()
   })
+  // 표기 길이 상한 40자 — 외부 HTML 값이라 길이부터 자른다. 앞자리 0 은 지워지므로 길이만 다르고 값은 같은 두 입력으로 경계를 본다
+  it('표기 길이 40자까지는 읽고 41자부터 null', () => {
+    const digits = '123456789012'
+    expect(normalizeAmount('0'.repeat(40 - digits.length) + digits)).toBe(digits)
+    expect(normalizeAmount('0'.repeat(41 - digits.length) + digits)).toBeNull()
+  })
 })
 
 describe('toCurrencyCode', () => {

@@ -10,7 +10,7 @@
 ## v2 CI 첫 통과 직후
 
 - [x] main 브랜치 보호 켜기 (PR 필수·승인 0명, 필수 체크 `quality`·`gitleaks`, 강제 push·삭제 금지, 관리자 예외 허용) — 사용자 승인 후 `gh api` 로 적용 (2026-10-04, PR #1 병합 `15ef23d`)
-- [ ] (2026-12-13, decisions/branch-strategy.md 확장 지점) `develop` 브랜치 보호 여부 — 지금은 `main` 만 보호(필수 체크 `quality`·`gitleaks`·`e2e`, PR 필수·승인 0명, 강제 push·삭제 금지, 관리자 예외 허용). `develop` 도 같은 수준으로 할지 정하면 `gh api` 로 적용(사용자 승인 후)
+- [x] (2026-12-13 적용 — 사용자 요청, `main` 과 같은 설정을 `gh api` 로, 비교 일치 확인) (2026-12-13, decisions/branch-strategy.md 확장 지점) `develop` 브랜치 보호 여부 — 지금은 `main` 만 보호(필수 체크 `quality`·`gitleaks`·`e2e`, PR 필수·승인 0명, 강제 push·삭제 금지, 관리자 예외 허용). `develop` 도 같은 수준으로 할지 정하면 `gh api` 로 적용(사용자 승인 후)
 
 ## 기능 이식 시점
 

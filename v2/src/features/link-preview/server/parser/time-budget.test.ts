@@ -8,6 +8,7 @@ import { pickLargestFromSrcset } from './srcset'
 // 고치기 전 수치: 가격 쉼표 20만 자 약 20초, srcset 쉼표 20만 자 약 15초. 예산은 CI 여유를 두고 넉넉히 잡는다.
 // 3초: 커버리지 계측(test:coverage, CI quality 잡)에서 '형제 요소 2만 개' 가 1.0~1.1초라 1초 예산은 불안정했다.
 // 고치기 전 수치(12~20초)와는 여전히 크게 떨어져 회귀는 잡힌다 (사용자 결정 2026-12-12)
+// 이 파일은 Vitest project `budget` 으로 커버리지 계측 없이 따로 돈다(pnpm test:budget, decisions/testing.md T14 2026-12-13)
 
 const BUDGET_MS = 3_000
 const URL = 'https://shop.example.com/p/1'
