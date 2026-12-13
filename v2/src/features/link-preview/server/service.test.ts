@@ -207,14 +207,35 @@ describe('fetchLinkPreview — 실패 로그 (L1)', () => {
     })
   })
 
-  it('차단된 주소도 예외 없이 같은 형태로 남긴다', async () => {
+  it('차단된 주소도 예외 없이 같은 형태로 남기고, 걸린 규칙·hop 을 붙인다 (L3·L6)', async () => {
     const { deps, warn } = setup({ ok: false, reason: 'blocked', rule: 'ip-literal', hop: 0 })
     await errorOf(fetchLinkPreview(USER, { url: 'http://10.0.0.5:8080/admin?x=1' }, deps))
     expect(warn).toHaveBeenCalledExactlyOnceWith(FETCH_FAILED_EVENT, {
       host: '10.0.0.5',
       code: 'blocked',
-      status: undefined,
+      rule: 'ip-literal',
+      hop: 0,
     })
+  })
+
+  it('리다이렉트 대상에서 막혀도 host 는 입력 주소의 호스트명, 규칙·hop 은 막힌 곳 (L1·L6)', async () => {
+    const { deps, warn } = setup({ ok: false, reason: 'blocked', rule: 'port', hop: 2 })
+    await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(warn).toHaveBeenCalledExactlyOnceWith(FETCH_FAILED_EVENT, {
+      host: 'shop.example.com',
+      code: 'blocked',
+      rule: 'port',
+      hop: 2,
+    })
+  })
+
+  it('규칙 종류는 응답 에러에 들어가지 않는다 (S10·L6)', async () => {
+    const { deps } = setup({ ok: false, reason: 'blocked', rule: 'resolved-ip', hop: 1 })
+    const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
+    expect(error.details).toEqual([{ path: 'url', code: URL_NOT_ALLOWED_CODE }])
+    const exposed = JSON.stringify({ message: error.message, details: error.details })
+    expect(exposed).not.toContain('resolved-ip')
+    expect(exposed).not.toContain('hop')
   })
 
   it('사용자 ID·경로·쿼리·포트·userinfo 는 로그 인자 어디에도 없다', async () => {

@@ -46,7 +46,8 @@ function hostOf(url: string): string | undefined {
  * 로그인한 사용자의 요청으로 `input.url` 의 미리보기를 만든다.
  * - 비로그인 → 401 `UNAUTHENTICATED` (세지 않고, 외부 요청도 하지 않는다)
  * - 한도 초과 → 429 `RATE_LIMITED` + `Retry-After`(외부 요청을 하지 않는다). 차단된 주소·대상 실패로 끝난 요청도 1회로 센다(R1)
- * - 차단된 주소(내부망 등) → 400 `VALIDATION_FAILED` + `details [{ path: 'url', code: 'not_allowed' }]`
+ * - 차단된 주소(내부망 등) → 400 `VALIDATION_FAILED` + `details [{ path: 'url', code: 'not_allowed' }]`.
+ *   어느 규칙에 걸렸는지는 실패 로그에만 남는다(L6)
  * - 대상 사이트 실패(오류 응답·시간 초과·HTML 아님·리다이렉트 초과) → 502 `UPSTREAM_FAILED`
  * - 제목·이미지·가격을 못 찾은 것은 실패가 아니다 — 못 찾은 값이 `null` 인 DTO(P8)
  * - `url` 은 리다이렉트를 따라간 최종 주소. 단 `HTTP_URL_MAX` 를 넘으면 입력 주소(P13)
@@ -72,10 +73,13 @@ export async function fetchLinkPreview(
   if (!fetched.ok) {
     // 사이트별 실패 분석용: 입력 URL 의 호스트명 + 실패 종류(+대상의 HTTP 상태)만.
     // 사용자 ID·경로·쿼리는 넣지 않는다 — 누가 어느 사이트를 봤는지가 로그에 쌓이지 않게(L1)
+    // 차단이면 어느 규칙에 몇 번째 hop 에서 걸렸는지를 붙인다 — 이 로그에만, 응답에는 넣지 않는다(L6)
     logger.warn(FETCH_FAILED_EVENT, {
       host: hostOf(input.url),
       code: fetched.reason,
-      status: fetched.reason === 'blocked' ? undefined : fetched.status,
+      ...(fetched.reason === 'blocked'
+        ? { rule: fetched.rule, hop: fetched.hop }
+        : { status: fetched.status }),
     })
 
     if (fetched.reason === 'blocked') {
