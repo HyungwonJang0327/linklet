@@ -34,6 +34,8 @@
 | cheerio ^1.2.0 | URL 메타데이터 파서(F18) — 기존 파서(1.1.2)와 같은 라이브러리·기본 진입점(parse5) 으로 셀렉터 40여 개를 그대로 이식, fixture 12쌍 동등성. DOM 질의만 쓰고 `fromURL`·`loadBuffer`·`stringStream` 은 금지(네트워크·인코딩은 safe-fetch). `@types/cheerio` 불필요(자체 타입). 전이 의존 11개(parse5·htmlparser2·domhandler·domutils·dom-serializer·cheerio-select·encoding-sniffer·whatwg-mimetype·parse5-*·undici ^7.19 — safe-fetch 의 undici 7 과 같은 메이저) — 레지스트리 확인 2026-11-29 | link-preview H1~H4 | ✗ (`features/link-preview/server/parser` server-only) | MIT | 결정 2026-11-29, 설치는 F18 파서 이식 |
 | parse5-htmlparser2-tree-adapter ^7.1.0 | 파서 깊이·형제 상한(link-preview H5) — cheerio 가 원래 쓰는 트리 어댑터를 감싸 `load(html, { treeAdapter })` 로 넘긴다. **cheerio 1.2.0 의 전이 의존과 같은 버전**(lockfile 에 이미 있음, 새로 내려받는 코드 없음)을 pnpm 이 import 할 수 있게 직접 선언만 한다. `latest` 는 8.0.2(parse5 8 용)지만 cheerio 와 노드 타입이 어긋나지 않게 **메이저 7 고정**, cheerio 가 올리면 함께 올린다. 기준 2(6개월 내 릴리스) 예외: 7.1.0 은 2024-10 릴리스 — 이미 cheerio 를 통해 설치·실행되는 코드라 위험 증가 없음. 의존: parse5 ^7·domhandler ^5 — 레지스트리 확인 2026-12-12 | link-preview H5 | ✗ (`features/link-preview/server/parser` server-only) | MIT | 2026-12-12 |
 | parse5 7.3.0 **패치** (`v2/patches/parse5@7.3.0.patch`, `pnpm-workspace.yaml` `patchedDependencies`) | 새 패키지 아님 — cheerio 전이 의존의 토크나이저 속성 이름 중복 검사를 parse5 8.1.1 의 수정(65번째 새 이름부터 Set)으로 바꾼다. ESM·CJS `dist/tokenizer/index.js` 두 파일, 동작 변화 없음(중복은 처음 값). cheerio 가 parse5 ^8.1.1 로 올라가면 패치 삭제 | link-preview H5 보강(⑩) | ✗ | MIT(원본 그대로) | 2026-12-13 |
+| zod-openapi 6.0.3 (dev) | API 명세서(OpenAPI 3.1) 생성 — Zod 스키마로 `createDocument`(api-spec D1). `zod/mini` 스키마로 동작 실측(2026-12-13, README 에는 mini 언급 없음 — 내부가 `zod/v4/core`). 문서 조립 모듈·테스트에서만 import — 앱 런타임·클라이언트 번들에 없음(내부에서 classic `zod/v4` 를 import 하지만 번들 밖). 전이 의존 없음 | api-spec | ✗ | MIT | 2026-12-13 |
+| swagger-ui-dist 5.36.0 (dev) | 개발 전용 `/dev/api-docs` 의 Swagger UI 정적 파일(api-spec D4) — Route Handler 가 허용 목록의 파일(`swagger-ui.css`·`swagger-ui-bundle.js`)만 서빙, 운영 404, CDN 없음. 13.4 MB(설치 크기, 번들 아님) | api-spec | ✗ | Apache-2.0 | 2026-12-13 |
 
 설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12), parse5-htmlparser2-tree-adapter ^7.1.0(link-preview H5, 2026-12-12)
 
@@ -67,3 +69,4 @@
 - 2026-11-29 cheerio ^1.2.0 결정 (link-preview 안건 2, 설치는 F18)
 - 2026-12-12 parse5-htmlparser2-tree-adapter ^7.1.0 추가 (link-preview H5, cheerio 전이 의존의 직접 선언)
 - 2026-12-13 parse5 7.3.0 패치 추가 (link-preview H5 보강, 사용자: 추천안 B) — 의존성 패치도 이 목록에 한 줄로 기록한다
+- 2026-12-13 zod-openapi·swagger-ui-dist (dev) 추가 — API 명세서(api-spec, 사용자: 추천대로)
