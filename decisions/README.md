@@ -13,6 +13,7 @@
 | 파일 | 주제 |
 |---|---|
 | [renewal-strategy.md](renewal-strategy.md) | 리뉴얼 전략 — 병행 재구축 `v2/` |
+| [branch-strategy.md](branch-strategy.md) | 브랜치 — 기능 → `develop` PR, 릴리스 때만 `develop` → `main`, 기본 브랜치 `develop` |
 | [tech-stack.md](tech-stack.md) | v2 기술 스택, 무료 한도 |
 | [architecture.md](architecture.md) | 아키텍처·폴더 구조·import 경계 |
 | [error-handling.md](error-handling.md) | 에러 응답 스키마·실패 구분·문구·경계·로그 |
