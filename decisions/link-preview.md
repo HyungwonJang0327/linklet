@@ -32,6 +32,7 @@
 ⑧ Vercel Hobby 함수: `maxDuration` 기본·최대 300 초, 응답 본문 4.5 MB, 메모리 2 GB — 8 초·2 MB 상한에 제약 없음. https://vercel.com/docs/functions/limitations
 ⑨ `undici` 레지스트리(2026-11-29): `latest` 8.14.0, `seven` 7.30.2(둘 다 2026-11-27 갱신 — 7.x 유지보수 중), `engines.node >=22.19.0`, MIT, 의존성 없음. Node 24.21.0 내장은 7.29.1(`process.versions.undici`), `node:undici` 로 import 할 수 없다
 ⑩ 기존 앱(`lib/services/url-metadata.ts`, AUDIT H2): 호스트명 문자열·정규식 검사만, DNS·IP 검사 없음, `redirect: 'follow'`, `AbortSignal.timeout(15000 + retry*5000)` 최대 3회, Content-Type 에 `text/html` 포함만 확인, 크기 상한 없음, og:image 무검사 다운로드, `/api/metadata` 비로그인 허용
+⑪ (2026-12-13, `next` 16.3.6 `dist/server/image-optimizer.js` `fetchExternalImage`·`is-private-ip.js`) `dangerouslyAllowLocalIP` 가 꺼져 있으면 `dns.lookup` 결과가 `ipaddr.js` 의 `unicast` 가 아닌 주소를 거부한다. 검사 뒤 전역 `fetch(href)` 로 **다시 해석해** 접속하고(접속 고정 없음), lookup 이 실패하면 호스트명 문자열로 판정해 통과시키며, 거부·실패 시 `_log.error('upstream image', href, …)` 로 URL 을 남긴다
 
 ### 이유
 
@@ -59,7 +60,7 @@
 
 ### 확장 지점
 
-- **이미지 fetch(F20, Phase 4)**: og:image 를 R2 로 재업로드할 때 같은 S1~S6 을 쓰는 `safeFetchBytes(url, { accept: image/*, maxBytes })` 변형을 같은 폴더에 추가한다. 기존 앱의 "og:image 무검사 다운로드"(H2) 는 그때 닫힌다
+- **이미지 fetch(F20, Phase 4)**: og:image 를 R2 로 재업로드할 때 같은 S1~S6 을 쓰는 `safeFetchBytes(url, { accept: image/*, maxBytes })` 변형을 같은 폴더에 추가한다. 기존 앱의 "og:image 무검사 다운로드"(H2) 는 그때 닫힌다. **서버가 외부 이미지를 받는 경로는 이 변형 하나뿐**이다 — `next/image` 의 원격 이미지 최적화(`images.remotePatterns`·`dangerouslyAllowLocalIP`)는 열지 않는다. Next 16 최적화 서버도 사설 IP 를 검사하지만 검사 뒤 다시 DNS 를 풀어 접속하고(S3 접속 고정 없음 — 재바인딩), 범위 목록이 S1 과 다르며, 실패하면 URL 을 로그에 남긴다(사실 ⑪). 미리보기 `imageUrl` 은 브라우저가 `<img>` 로 직접 받는다(안건 3 P10)
 - **차단 범위 추가**: 6to4 `2002::/16`·Teredo `2001::/32`(IPv4 내장)가 문제되면 S1 목록에 행만 추가. 목록은 ip-policy.ts 한 곳
 - **UA 변경**: 봇 UA 로 바꾸려면 fixture 12쌍을 새 UA 로 다시 받아 동등성을 재측정한 뒤 S8 갱신
 - **상한 조정**: 2 MB·8 초·3 hop 은 상수 하나씩. 운영 로그(`truncated`·`timeout` 비율)로 조정
@@ -74,6 +75,7 @@
 - 2026-11-29 안건 1 최초 결정
 - 2026-12-12 S10 구현 반영 — 주입 항목 `now` → `timeoutMs`(시간 상한은 `AbortSignal.timeout` 이라 시계 주입이 필요 없다), DNS 실패는 `upstream` 으로 분류. S8 요청 헤더는 기존 집합에서 `Accept-Encoding`·`Connection` 만 뺐다(undici 가 스스로 정한다)
 - 2026-12-12 S1 범위 추가(사용자: 잡고 넘어간다) — tester 우회 시도 모음에서 S1 밖 특수 범위가 허용되는 것을 실측(`::127.0.0.1`·`2002:7f00:1::` 등). 전환 게이트웨이가 있는 망에서만 내부 IPv4 로 이어지지만 정상 사이트가 쓸 이유가 없어 범위째 차단. 문서용 범위(`192.0.2.0/24`·`198.51.100.0/24`·`203.0.113.0/24`·`2001:db8::/32`)는 라우팅되지 않아 넣지 않았다
+- 2026-12-13 확장 지점(F20) 보강(보안 M-3, 사용자: 추천대로) — 서버의 외부 이미지 수신은 `safeFetchBytes` 하나, `next/image` 원격 최적화 금지. S2 의 DNS 없는 검사(프로토콜·userinfo·포트·이름 접미사·숫자 IP)를 함수 하나로 분리해 파서 `imageUrl` 검사(P10)와 같이 쓴다
 
 ## 안건 2 — HTML 파서 라이브러리 (F18)
 
@@ -160,7 +162,7 @@
 | P7 | 8 siteName 미정리 | siteName 에도 P6 의 공백 정리를 적용한다. `twitter:site`(계정 핸들)는 후보에서 **제외** — `og:site_name` → `application-name` → 호스트명 |
 | P8 | 9 빈 결과 | 제목·설명·이미지가 전부 없어도 **`200 { data }`** — `title`·`description`·`imageUrl`·`price`·`currency` 는 `null`, `url`·`siteName` 은 채운다. "자동으로 못 채움" 은 화면이 null 로 판별해 직접 입력을 안내한다. 같은 URL 재요청(3회)은 안건 1 S6 으로 이미 없다 |
 | P9 | 10 이미지 선택이 우연 | 메타 태그(`og:image`·`og:image:secure_url`·`twitter:image`·`twitter:image:src`·`[itemprop="image"]`·`link[rel="image_src"]`)와 **상품 셀렉터**(`img[class*="product"]…`·`img.product-image`·`.product-img img`·`img[alt][src*="product"]`)까지만 쓴다. 범용 fallback 2개 — **첫 `img[alt]`(srcset·src), 첫 `img`** — 는 제거. 못 찾으면 `imageUrl: null` |
-| P10 | 11 프로토콜 상대 경로 `https:` 고정 | 이미지 URL 은 전부 `new URL(src, pageUrl)` 로 해석한다(`//host`·`/path`·상대 경로 한 규칙. `pageUrl` 은 safe-fetch 의 `finalUrl`). 해석 결과가 `http:`·`https:` 가 아니면(`data:`·`blob:` 등) 그 후보는 건너뛰고 다음 후보로 |
+| P10 | 11 프로토콜 상대 경로 `https:` 고정 | 이미지 URL 은 전부 `new URL(src, pageUrl)` 로 해석한다(`//host`·`/path`·상대 경로 한 규칙. `pageUrl` 은 safe-fetch 의 `finalUrl`). 해석 결과가 `http:`·`https:` 가 아니면(`data:`·`blob:` 등) 그 후보는 건너뛰고 다음 후보로. **보강(2026-12-13, 보안 M-3)**: 해석한 URL 이 `HTTP_URL_MAX`(2,048 자)를 넘거나 안건 1 의 DNS 없는 검사(S2 userinfo·포트·이름 접미사, 숫자 IP 는 S1)에 걸려도 같은 방식으로 건너뛴다. DNS 해석 결과는 보지 않는다 — 이 값은 브라우저가 받고, 서버가 받을 때(F20)는 `safeFetchBytes` 가 S3 까지 다시 본다 |
 | P11 | 12 srcset 비교 | `w` 디스크립터끼리, `x` 디스크립터끼리만 비교한다. `w` 후보가 하나라도 있으면 `w` 최대, 없으면 `x` 최대, 디스크립터가 없으면 `1x`. 고른 후보는 P10 으로 해석 |
 | P12 | (추가) microdata 통화 | `[itemprop="price"·"lowPrice"·"highPrice"]` 로 가격을 읽을 때 `[itemprop="priceCurrency"]`(`content` → 텍스트)를 통화로 쓴다. 같은 `itemscope` 안의 것 우선, 없으면 문서의 첫 번째. 가격 텍스트의 기호보다 우선(P1 의 JSON-LD·메타와 같은 규칙). 다른 셀렉터 가격에는 쓰지 않는다 |
 | — | 13 Content-Type · 14 재시도 · 15 SSRF 검사 중복 | 안건 1 로 해결(S7 · S6 · S1~S4). 파서는 네트워크를 모른다(H3) |
@@ -178,6 +180,7 @@
 - (P8) 자동 채움이 실패해도 사용자는 직접 입력해 아이템을 추가할 수 있어야 한다. 대상 사이트는 정상 응답했으므로 에러가 아니고, "일부만 추출" 과 같은 흐름으로 처리하는 편이 화면 분기가 하나로 준다
 - (P3) 위시리스트의 가격은 "대략 얼마" 를 보여주는 값이고 폼에서 고칠 수 있다
 - (P9) 첫 `img` 는 로고·배너·추적 픽셀인 경우가 많다. 틀린 이미지는 없는 것보다 나쁘다(공유 페이지에 그대로 노출). 없으면 직접 올린다(F20)
+- (P10 보강) `imageUrl` 은 사용자 화면과 공유 페이지 방문자의 브라우저가 그대로 요청한다. 내부 주소면 방문자 브라우저가 자기 내부망(공유기 등)에 요청을 보내고, userinfo 는 비밀번호를 화면·DB 에 옮긴다. 서버가 나중에 받아 올 때(F20) 거부될 URL 을 미리보기에서 보여주지 않도록 safe-fetch 와 같은 규칙을 쓴다
 - (P1·P2) 통화를 엄격하게 요구하면 한국 쇼핑몰에서 가장 흔한 "숫자만 있는 가격" 이 전부 사라진다. `$`·`¥` 는 틀릴 수 있지만 다수 사례에 맞고 사용자가 고칠 수 있다
 
 ### 기각된 대안
@@ -191,6 +194,9 @@
 - (P1) 모호한 기호(`$`·`¥`)는 통화 null — 해외 쇼핑몰 대부분이 통화 없음이 된다
 - (P2) D5 그대로(둘 다 null) — 숫자만 있는 가격이 전부 사라진다
 - 페이지 문맥(`.kr` 도메인·`<html lang>`·`og:locale`)으로 통화 추정 — 규칙이 늘고 틀렸을 때 설명하기 어렵다. 확장 지점으로만 남긴다
+- (P10 보강) 미리보기 시점에 이미지 호스트 DNS 해석까지(`checkHost` 전체) — 후보마다 DNS 지연이 붙고, 나중에 DNS 를 바꾸면(재바인딩) 뚫려 보장이 되지 않는다. 진짜 방어선은 서버가 받는 시점(S3 접속 고정)
+- (P10 보강) 문서만 갱신 — 내부 주소·userinfo URL 이 계속 방문자 브라우저로 나간다
+- (P10 보강) 걸린 후보면 `imageUrl: null` 로 끝냄 — 스킴 규칙과 처리가 달라진다. 다음 후보가 정상일 수 있다
 
 ### 확장 지점
 
@@ -198,6 +204,7 @@
 - 통화 추정 강화: `$`·`¥`·기호 없음에 페이지 문맥을 쓰려면 P1 표에 규칙 행을 추가한다. 변환은 가격 모듈 한 곳
 - 통화가 null 인 가격의 화면 표시(숫자만 / 통화 선택 입력)는 F19 화면에서 정한다
 - JSON-LD `@type` 이 배열(`["Product", …]`)인 경우, `<base href>` 는 필요해지면 fixture 추가 후 지원
+- (P10 보강) 아이템 저장 API(Phase 4)는 클라이언트가 `imageUrl` 을 직접 보낼 수 있다 — 저장 스키마에도 같은 DNS 없는 검사를 건다(todo)
 
 ### 결정일
 
@@ -208,6 +215,7 @@
 - 2026-12-12 안건 3 최초 결정
 - 2026-12-12 P12 추가(사용자: 읽는다) — P1·P2 구현 뒤 `price-data-attribute` 의 통화가 비는 것을 발견. 정답 1개 갱신
 - 2026-12-12 URL 길이 상한 2048 자(`shared/lib/validation` `HTTP_URL_MAX`) 사용자 확인 — 값은 유지. 화면에 표시할 때는 전체를 보여주지 않고 줄이거나 도메인만 보여준다(화면 작업, 사용자 담당)
+- 2026-12-13 P10 보강(보안 M-3, 사용자: 추천대로 — A안) — 이미지 후보에 길이 상한·DNS 없는 safe-fetch 검사. 걸린 후보는 건너뛴다
 
 ## 안건 4 — 요청 빈도 제한의 코드 측 범위 (F12)
 
