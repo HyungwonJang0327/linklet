@@ -47,3 +47,12 @@
 - [ ] (미룸 — 탈퇴 기능(F32·설정) 구현 때) L-6 `request_rate_limits` 에 탈퇴 후에도 `link-preview:{userId}` 행이 남음 — 탈퇴 처리에서 삭제
 - [x] (해결 2026-12-13, `78fcfd3`·`b3dffa3`·`0c72d77`·`86c1f42` — 필드 `rule`(invalid-url·scheme·userinfo·port·host-name·ip-literal·resolved-ip)·`hop`(0 입력 주소, 1~3 리다이렉트 대상). 차단된 IP·범위는 담지 않음, 응답 불변 테스트) 차단 규칙 종류를 서버 로그에(link-preview L6, 사용자 결정 2026-12-12, 결정 변경 확인 2026-12-13 `8ec221c`) — safe-fetch 실패 결과에 내부용 규칙 종류, 서비스 `link_preview.fetch_failed` 줄에 기록, 응답 불변 / 커밋: `feat(link-preview): 차단 규칙 종류를 서버 로그에`
 - Info: 400/502 구분은 현재 수용 가능(내부 DNS 를 쓰는 호스팅으로 옮기면 재검토) · 다계정 우회는 WAF(R7) 몫 · 로그 호스트명이 개인 서브도메인이면 사람을 가리킬 수 있음(L1 전제의 한계) · 비표준 포트로 리다이렉트하는 정상 쇼핑몰은 `not_allowed` 로 보임
+
+### 브랜치 PR 전 재검토 (2026-12-13, `8897d14..HEAD` — 조치는 사용자: 추천대로)
+
+- [x] (해결 2026-12-13, `cc9fddd`·`d3fbb60`·`660ef0b` — 사용자: B안) **H-A** parse5 7.3.0 토크나이저 속성 이름 중복 검사가 한 태그 안에서 제곱(트리 전 단계라 H5 상한 밖) — 2MB 단일 태그 약 90초. parse5 8.1.1 의 수정(65번째 새 이름부터 Set)을 `pnpm patch` 로 옮김 → 185ms. 시간 예산 2건 + 중복 속성 의미 테스트 7건. cheerio 가 parse5 ^8.1.1 로 올라가면 패치 삭제(link-preview H5 보강 ⑩, dependencies)
+- [x] (해결 2026-12-13, `98b4637`·`62f2fb5`) **L-a** node:http 로 나가는 요청 URL 이 Http 통합 breadcrumb 에 남음 → `httpIntegration({ disableIncomingRequestSpans: true, breadcrumbs: false })`(Next SDK 기본 옵션 유지), 테스트를 node:http 까지(error-handling E5 보강)
+- [x] (해결 2026-12-13, `7bafdb9`·`1257c30`) **L-b** P14 목록 밖 보이지 않는 문자 — 한글 채움 4자·소프트 하이픈·U+2061–2064·U+206A–206F·U+FFF9–FFFB·U+180E·태그 문자 추가, 지역 깃발 이모지 안의 태그 문자는 유지. 추가하지 않은 것: U+034F·U+17B4–17B5·U+1D173–1D17A·U+1BCA0–1BCA3(P14 갱신 이력)
+- [x] (해결 2026-12-13, `545a9ec`·`1bf2bce`) Info 8 보이지 않는 문자뿐인 제목·설명이 `""` — 후보마다 정리 뒤 고르기(link-preview P15)
+- Info(기록만): M-3 우회 변형 39종 중 이름 기반 2종(`localtest.me`·`*.nip.io` 처럼 내부 주소로 풀리는 이름)만 통과 — A안(DNS 없음)에서 받아들인 한계, 서버 쪽 이미지 수신은 `safeFetchBytes` 만(F20 확장 지점). 보는 사람 브라우저가 그 이름으로 자기 LAN 에 요청할 수 있는 점은 P10 보강의 기각 사유와 같다 · L6 규칙 종류가 응답·Sentry·클라이언트로 새는 경로 없음 · `LogFields.rule` 을 `BlockRule` 로 좁히자는 제안은 기각(`log-format` 은 클라이언트도 쓰는 모듈이라 서버 전용 safe-fetch 타입을 가져올 수 없다) · M-2 경고는 인스턴스마다 1회(SDK 설계, 문서대로) · Sentry 테스트 대조군 없음(지금은 실측으로 의미 있음 — SDK 업그레이드 때 다시 확인) · L-1 경계값 정상 · 운영 실측 3건은 mvp-todo 첫 배포
+
