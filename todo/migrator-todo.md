@@ -132,7 +132,7 @@ API 하나마다 **스키마·DTO → 저장소·서비스 → Route Handler + �
 공개 응답(공유 페이지 `/w/{shareId}`)은 Phase 5. 서버가 끝날 때마다 보고에 엔드포인트·에러 코드·DTO 타입·Server Component 용 서비스 함수를 적는다(화면 연결용).
 기존 코드: `app/api/wishlists/**`·`app/api/items/**`(동결, 읽기만) — 기존 `productLinks` 일괄 생성(최대 10, M2 상한 우회)·`toggle-complete`·`reorder` 동사 경로는 이어가지 않는다(url-design).
 
-- [ ] 결정 — `decisions/wishlist.md` 신설(메인 /decide, 사용자 선택). 안건 5건
+- [x] (2026-12-13 — 사용자: 5건 추천대로 + HTTP 표준 상태 코드 준수 → api-response R10. W1~W19) 결정 — `decisions/wishlist.md` 신설(메인 /decide, 사용자 선택). 안건 5건
   1. **입력 규칙**: 위시리스트 `title` 길이(시안 30자 / 기존 2~100), `description`(기존 500), `category` 3종·`null`(category.md). 아이템 `title`(미리보기 실패 시 사용자가 적는 값 — 상한을 link-preview P13 의 200 과 같게), `description` 1000, `siteName` 100, `productUrl`(`httpUrl` 2048 + 아래 "P13 대체 주소 모양" 항목), `imageUrl`(아래 M-3 항목 — `httpUrl` + `checkUrlRules`), `price`·`currency`(Decimal 문자열·ISO 4217, data-model D5). 길이는 코드 포인트 기준(link-preview DTO 와 같게)
   2. **생성 요청 모양**(F14 시안 2/3 "이 상품 담고 만들기"): `POST /api/wishlists` 에 선택 `item` 1개를 같은 트랜잭션으로 / 생성 뒤 `POST .../items` 를 따로(아이템 실패 시 빈 위시리스트가 남는다). `isPublic` 을 생성 입력으로 받는지(시안은 묻지 않음 — 기본 true, F15). 생성 응답 상태(201 / 200 — api-response 에 없음)
   3. **남용 방지 상한 경쟁 조건**(F39 — 위시리스트 20·위시리스트당 아이템 100, Q7): 트랜잭션 + 부모 행 잠금(`SELECT … FOR UPDATE` — 위시리스트 수는 `users` 행, 아이템 수는 `wishlists` 행) / Postgres advisory lock / SERIALIZABLE + 재시도. 초과 응답 422 `LIMIT_REACHED` 의 `details` 에 무엇이 찼는지 넣을지. 상수 위치(`features/wishlist/limits.ts` 한 곳)
