@@ -13,6 +13,7 @@
 
 ## 기능 이식 시점
 
+- [ ] (F19 미리보기·아이템 화면) 제목·설명·사이트명의 말줄임은 화면에서 CSS 로(`line-clamp`·`text-overflow: ellipsis`) — 서버는 200·1000·100 자에서 자르기만 하고 `…` 를 붙이지 않는다(`LINK_PREVIEW_TEXT_MAX`, decisions/link-preview.md P13, 2026-12-13 사용자 결정)
 - [ ] Cloudflare 계정·R2 버킷 생성, 키 발급 (F20 이미지 업로드 이식 전)
 - [x] Sentry 프로젝트 생성, DSN 발급 (2026-11-23 — 수동 생성, Error Monitoring 만, 리포 연결 안 함, DSN 은 `v2/.env.local`)
 - [ ] Sentry 소스맵 업로드 — org·project 슬러그 확인 + Auth Token 발급(scope: project:releases, org:read) → Vercel 운영 env `SENTRY_AUTH_TOKEN` (첫 배포 때. 로컬 `.env.local` 에는 넣지 않는다 — 빌드마다 업로드된다). 그때 GitHub 리포 연결도 함께(의심 커밋)
