@@ -3,7 +3,7 @@
 // 초기 범위는 기반 키만 (L7) — 화면 키는 각 기능 이식 때 세 언어를 동시에 추가한다
 
 export const ko = {
-  // errors.{CODE} — ERROR_CODES 10종 + UNKNOWN. 각 문장은 "다음에 할 수 있는 행동"을 알려준다 (error-handling E3)
+  // errors.{CODE} — ERROR_CODES 10종 + 클라이언트 전용 NETWORK(decisions/fetch-client.md C2) + UNKNOWN. 각 문장은 "다음에 할 수 있는 행동"을 알려준다 (error-handling E3)
   errors: {
     VALIDATION_FAILED: '입력한 내용에 문제가 있어요. 표시된 항목을 확인해 주세요',
     UNAUTHENTICATED: '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요',
@@ -15,6 +15,7 @@ export const ko = {
     UPSTREAM_FAILED: '링크 정보를 불러오지 못했어요. 주소를 확인하거나 직접 입력해 주세요',
     INTERNAL: '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요',
     UNAVAILABLE: '지금은 잠시 이용할 수 없어요. 조금 뒤 다시 시도해 주세요',
+    NETWORK: '인터넷 연결을 확인한 뒤 다시 시도해 주세요',
     UNKNOWN: '알 수 없는 문제가 생겼어요. 새로고침하거나 잠시 뒤 다시 시도해 주세요',
   },
   common: {

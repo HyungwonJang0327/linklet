@@ -2,14 +2,17 @@ import 'server-only'
 
 import { NextResponse } from 'next/server'
 
-import { AppError, type ApiErrorBody, isAppError } from './api-error'
+import {
+  type ApiDataBody,
+  type ApiErrorBody,
+  type ApiListBody,
+  AppError,
+  isAppError,
+} from './api-error'
 import { formatLogLine, summarizeError } from './log-format'
 
 // 응답 헬퍼 — decisions/api-response.md R1~R5, error-handling.md E1·E2·E5
 // 응답 JSON 은 이 파일의 함수로만 만든다. Route Handler 에서 NextResponse.json 을 직접 쓰지 않는다.
-
-export type ApiDataBody<T> = { data: T }
-export type ApiListBody<T> = { data: T[]; nextCursor: string | null }
 
 /** 허용하는 응답 헤더만 — Content-Type·Set-Cookie 등 임의 헤더로 형태를 바꿀 수 없게 한다 */
 type OkInit = { status?: 200 | 201; location?: string }

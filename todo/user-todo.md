@@ -10,11 +10,13 @@
 ## v2 CI 첫 통과 직후
 
 - [x] main 브랜치 보호 켜기 (PR 필수·승인 0명, 필수 체크 `quality`·`gitleaks`, 강제 push·삭제 금지, 관리자 예외 허용) — 사용자 승인 후 `gh api` 로 적용 (2026-10-04, PR #1 병합 `15ef23d`)
+- [ ] (2026-12-13, decisions/branch-strategy.md 확장 지점) `develop` 브랜치 보호 여부 — 지금은 `main` 만 보호(필수 체크 `quality`·`gitleaks`·`e2e`, PR 필수·승인 0명, 강제 push·삭제 금지, 관리자 예외 허용). `develop` 도 같은 수준으로 할지 정하면 `gh api` 로 적용(사용자 승인 후)
 
 ## 기능 이식 시점
 
 - [ ] (F19 미리보기·아이템 화면) 제목·설명·사이트명의 말줄임은 화면에서 CSS 로(`line-clamp`·`text-overflow: ellipsis`) — 서버는 200·1000·100 자에서 자르기만 하고 `…` 를 붙이지 않는다(`LINK_PREVIEW_TEXT_MAX`, decisions/link-preview.md P13, 2026-12-13 사용자 결정)
 - [ ] (F19 미리보기·아이템·공유 화면) 미리보기에서 온 제목·설명·사이트명은 React 텍스트 노드로만 넣는다 — `dangerouslySetInnerHTML` 금지. 서버가 bidi·제로폭·제어 문자를 지우지만(decisions/link-preview.md P14) HTML 로 해석하면 그 방어가 무의미해진다(2026-12-13 보안 L-2)
+- [ ] (F13 TanStack Query 도입 때) 기능 훅은 `shared/lib/fetch-client` 의 `apiFetch` 로만 요청하고 query 함수의 `signal` 을 넘긴다. 기본 `retry` 는 `isRetryableClientError(error.code)` 로(코드 표 + `NETWORK` ✓·`UNKNOWN` ✗), 에러 문구는 `errorMessageKey(error.code)`, 429 의 `retryAfterSeconds` 는 있으면 안내에 쓴다 — `ApiClientError` 가 아닌 값(취소 등)은 그대로 둔다 (decisions/fetch-client.md, 2026-12-13)
 - [ ] (F19 미리보기 훅) 링크 미리보기 요청은 **재시도를 끈다**(`retry: false`) — TanStack Query 기본 3회 재시도가 `UPSTREAM_FAILED`·`RATE_LIMITED` 에 붙으면 같은 쇼핑몰에 반복 요청(기존 결함 14)이 클라이언트에서 다시 생기고, 실패 요청도 빈도 한도(사용자당 60초 20회, R1)를 세서 한도를 3배로 쓴다(리뷰 2026-12-13 Info)
 - [ ] (F19 미리보기 화면) `VALIDATION_FAILED` + `not_allowed` 문구는 "입력이 틀렸다"로 읽히지 않게 — 사용자가 공개 주소를 넣었어도 쇼핑몰이 비표준 포트·다른 스킴으로 리다이렉트하면 같은 코드다(link-preview L5, 리뷰 2026-12-13 Info). 예: "이 주소는 미리보기를 가져올 수 없어요. 직접 입력해 주세요"
 - [ ] Cloudflare 계정·R2 버킷 생성, 키 발급 (F20 이미지 업로드 이식 전)

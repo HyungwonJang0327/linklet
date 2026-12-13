@@ -231,13 +231,13 @@ v2/
 ## 7. 작업 흐름
 
 1. `todo/` 에서 다음 작업 확인 (한 번에 하나)
-2. main에서 짧은 기능 브랜치 생성
+2. `develop` 에서 짧은 기능 브랜치 생성 (`decisions/branch-strategy.md`)
 3. 구현 — 이식 작업은 `audit/FEATURES.md` 한 행 단위
 4. 테스트 (T1 기준) → lint·typecheck 통과
 5. 기능 최소 단위마다 즉시 커밋 (staged diff 시크릿 확인)
 6. `/log` 로 worklog·decisions·planning·todo 갱신 (7단계 전에는 worklog에 직접 기록)
 7. 결과 보고 → "다음 진행할까?" 묻고 멈춘다
-8. PR·push는 사용자가 요청할 때
+8. PR·push는 사용자가 요청할 때. PR 대상은 `develop`, `develop` → `main` 은 사용자가 릴리스를 요청할 때만
 
 작업 중 계획에 없던 문제(버그·부채)를 발견하면 고치지 말고 `todo/` 에 추가하고 보고한다.
 문서와 코드가 어긋나면 문서를 먼저 고친다. 상태는 `planning.md`·`todo/`·`worklog/`·`audit/FEATURES.md` 에만 적는다.
@@ -294,7 +294,7 @@ pnpm db:up / db:down / db:down:clean   # 로컬 Docker Postgres (dev 5433 · tes
 pnpm db:migrate {snake_case} / db:seed   # 마이그레이션 + down.sql 생성 / 개발 시드 (둘 다 로컬 DB 가드, 우회 없음)
 ```
 
-CI(`.github/workflows/v2-ci.yml`)는 PR마다 `quality`(lint → format:check → typecheck → test:coverage → build)와 `e2e`(Playwright chromium, 기준선 제외)를 병렬로 돈다. 시크릿 스캔(`secret-scan.yml`)은 모든 PR·main push.
+CI(`.github/workflows/v2-ci.yml`)는 PR마다 `quality`(lint → format:check → typecheck → test:coverage → build)와 `e2e`(Playwright chromium, 기준선 제외)를 병렬로 돈다. 시크릿 스캔(`secret-scan.yml`)은 모든 PR·`main`·`develop` push. 두 워크플로 모두 `main`·`develop` push 에서도 돈다.
 
 ### 기존 앱 (루트, 동결 — 비교·측정용)
 

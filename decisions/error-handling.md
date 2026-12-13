@@ -116,3 +116,4 @@ type FieldError = { path: string; code: string }   // 검증 실패 시 필드�
 - 2026-11-23 E5 Sentry 구현 메모 — dataCollection(sendDefaultPii 대체)·통합 제거·스크럽 2겹·전송 지점 3곳. **트레이싱 끔(결정 변경)**·DSN optional 유지 — 사용자: 추천안대로 확정. 수신 확인: 로컬 운영 빌드의 `e2e: intentional render error` 가 Sentry Issues 에 도착(알림 수신)
 - 2026-12-13 E5 외부 요청 추적 헤더·서버 fetch breadcrumb 끔 — security-reviewer M-1 실측 (사용자: 추천안)
 - 2026-12-13 E5 보강 — node:http 나가는 요청 breadcrumb 도 끔(security-reviewer 재검토 L-a 실측, 사용자: 추천대로). 기각 그대로: `beforeBreadcrumb` 에서 http 분류 전부 버림(범위 과다 — 통합 옵션이 나가는 요청만 정확히 끈다)
+- 2026-12-13 클라이언트 전용 코드 `NETWORK`(응답 없음)·`UNKNOWN`(우리 스키마가 아닌 4xx·형식 어긋난 응답)과 비스키마 응답 매핑은 `fetch-client.md` C2·C4 로 정했다 — E1 표에는 넣지 않는다(서버가 내는 코드가 아님). 2026-11-23 항목의 후속

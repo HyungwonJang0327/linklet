@@ -6,7 +6,7 @@
 ## 운영 원칙
 
 - **세분화 시점**: Phase 0·1은 역할별 todo에 커밋 단위로 적었다. Phase 2 이후는 여기에 FEATURES 행 단위로 두고, **이전 Phase 완료 시** 역할별 todo로 옮겨 커밋 단위로 쪼갠다(옮긴 뒤 여기서는 체크박스를 뺀 요약만 남긴다)
-- **Phase 완료 조건(공통)**: 해당 FEATURES 행 상태가 `이식 완료` 이상 + main CI 통과 + `/log`. 첫 배포(Phase 5) 이후에는 프리뷰 배포까지 성공
+- **Phase 완료 조건(공통)**: 해당 FEATURES 행 상태가 `이식 완료` 이상 + develop CI 통과 + `/log`. 첫 배포(Phase 5) 이후에는 프리뷰 배포까지 성공
 - **배포 가능한 상태 유지**(INTENT 제약): 기존 앱은 교체 전까지 운영 중이므로, v2는 "main CI가 항상 초록"을 배포 가능 상태로 본다
 - **진행 방식**: 시간 날 때마다 진행. 기간·목표일은 산정하지 않는다 (`decisions/roadmap.md`)
 
@@ -101,6 +101,7 @@
 - [ ] 결정: 503 점검 화면(페이지) 필요 여부 — 지금은 DB 실패 등 렌더 실패가 전부 500 경계(E1: 일반 요청의 DB 실패는 INTERNAL). 점검 화면을 두려면 E1·E4 변경(사용자 질문 2026-11-23). 첫 배포 전 /decide
 - [ ] F26 GA
 - [ ] 핵심 흐름 E2E(로그인 → 생성 → 아이템 추가 → 공유 열람) CI 통과 — 완료 기준 5
+- [ ] 결정: 배포 브랜치·hotfix·릴리스 태그 — Vercel 운영 배포 브랜치(`main` 예정)와 `develop` 프리뷰 여부, 긴급 수정 흐름(`main` 에서 따서 `main`·`develop` 양쪽 반영 여부), 릴리스 태그 규칙. 첫 배포 전 /decide (decisions/branch-strategy.md B5, 2026-12-13)
 - [ ] 첫 배포: Vercel 프리뷰(`v2/` 루트) + Neon v2 DB + WAF (사용자 작업 선행)
   - 배포 뒤 수동 확인(security-reviewer 2026-11-28 미확인): 실제 `Set-Cookie` 가 `__Secure-better-auth.session_token; Secure; HttpOnly; SameSite=Lax` 인지, Better Auth rate limit 이 DB 저장으로 동작하는지
   - 배포 뒤 실측(security-reviewer 2026-12-13 재검토 — 추정으로 남은 전제 3건): ① Vercel 이 넘기는 `x-forwarded-for` 가 항상 주소 1개인지(link-preview R8 — 아니면 로그인 빈도 제한이 공유 버킷) ② Vercel 런타임 로그가 콘솔 줄에 붙이는 요청 메타데이터(경로·클라이언트 IP)— 있으면 `link_preview.fetch_failed` 의 host 가 사람과 연결된다(안건 5 L1 전제) ③ 한 함수 인스턴스가 요청을 동시에 처리하는지(파서는 동기라 막히는 범위가 달라진다 — H5)

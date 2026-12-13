@@ -22,6 +22,12 @@ export const ERROR_CODES = Object.keys(ERROR_CODE_TABLE) as readonly ErrorCode[]
 /** 검증 실패 시 필드별 상세 (E1) */
 export type FieldError = { path: string; code: string }
 
+/** 성공 응답 본문 — 단일 리소스 (decisions/api-response.md R3). 서버 헬퍼와 fetch 클라이언트가 같은 타입을 쓴다 */
+export type ApiDataBody<T> = { data: T }
+
+/** 성공 응답 본문 — 목록 (R1·R2) */
+export type ApiListBody<T> = { data: T[]; nextCursor: string | null }
+
 /** 에러 응답 본문 — `details` 는 에러 메타라 없으면 키 자체를 생략한다 (R6 는 도메인 데이터 규칙) */
 export type ApiErrorBody = {
   error: { code: ErrorCode; message: string; details?: FieldError[] }

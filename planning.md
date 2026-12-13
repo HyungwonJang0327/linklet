@@ -76,6 +76,7 @@
 | 주제 | 결정 | 문서 |
 |---|---|---|
 | 리뉴얼 전략 | 병행 재구축 `v2/`, 교체 시점에 기존 코드 일괄 제거 | renewal-strategy.md |
+| 브랜치 | 기능 브랜치는 `develop` 에서 따서 `develop` 으로 PR, 릴리스 때만 `develop` → `main`. GitHub 기본 브랜치 `develop`. 배포 브랜치·hotfix 는 첫 배포 때 | branch-strategy.md |
 | 예산 | 무료 티어 안에서만 | INTENT.md, tech-stack.md |
 | 아키텍처 | 기능별 폴더, REST + TanStack Query, 권한은 서비스 한 곳, ESLint import 경계 | architecture.md |
 | 에러 응답 | `{ error: { code, message, details? } }`, `AppError`, code 기반 재시도·문구 | error-handling.md |
@@ -84,6 +85,7 @@
 | HTML 파서 (F18) | cheerio ^1.2.0 기본 진입점(parse5 — 기존과 같은 트리), DOM 질의만(`fromURL` 등 금지), `@types/cheerio` 없음, 파서 폴더 안에서만 import. 파싱 상한(H5): 트리 깊이 256·foster parenting 형제 1000·노드 10만 에서 멈추고 앞부분만 질의 | link-preview.md |
 | 파서 결함 처리 (F18) | 결함 16개 전부 고침(셀렉터·우선순위만 유지). 가격은 숫자·통화 분리(`원`·`₩` KRW, `$` USD·`¥` JPY 가정, 통화 모르면 `currency` 만 null), 범위는 첫 값, `@graph`·microdata `content` 지원, 이중 디코드 제거, 빈 결과는 200 + null, 범용 이미지 fallback(첫 `img`) 제거, 이미지 URL 은 `new URL` 로 해석 | link-preview.md |
 | 요청 빈도 제한 범위 (F12) | `/api/link-previews` 사용자별 60 초 20 회(Postgres 전용 테이블, upsert 한 문장, 인터페이스 뒤), 초과 시 429 `RATE_LIMITED` + `Retry-After`. Better Auth 는 `storage: 'database'` + 기본 창. 클라이언트는 본문과 상관없이 429 → `RATE_LIMITED`. WAF 수치는 첫 배포 때 | link-preview.md |
+| fetch 클라이언트 | `shared/lib/fetch-client.ts` 하나 — 실패는 `ApiClientError` throw, 응답 없음 `NETWORK`·비스키마 응답은 429 `RATE_LIMITED`·5xx `INTERNAL`·그 밖 `UNKNOWN`(클라이언트 전용 코드, E1 표 밖), 취소는 그대로 다시 throw, 성공은 봉투 그대로(204 `null`), 경로 `/api/` 만 | fetch-client.md |
 | 로그 | 예상 못한 실패만, 구조화 로그 + Sentry, 개인정보 금지 | error-handling.md |
 | 정상 응답 | `{ data }` / `{ data, nextCursor }`, 커서, 빈 배열, 204, null 명시, 문자열 id | api-response.md |
 | 공유 URL | `/w/{shareId}` — PK와 별도 공유 전용 ID, 재발급 가능 | api-response.md |
