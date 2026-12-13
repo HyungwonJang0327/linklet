@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { checkHost, checkUrlRules, type HostLookup } from './host-check'
+import { type BlockRule, checkHost, checkUrlRules, type HostLookup } from './host-check'
 
 // decisions/link-preview.md 안건 1 S2·S3. lookup 을 주입해 네트워크 없이 돈다.
 
@@ -16,33 +16,37 @@ const lookupNeverCalled = () =>
     throw new Error('lookup must not be called')
   })
 
-const BLOCKED = { ok: false, reason: 'blocked' }
+/** 막힌 결과 — `rule` 은 서버 로그용(S10·L6) */
+const blocked = (rule: BlockRule) => ({ ok: false, reason: 'blocked', rule })
 const UNRESOLVED = { ok: false, reason: 'unresolved' }
 
 describe('checkHost — URL 규칙 (S2)', () => {
   it.each([
-    ['URL 이 아님', 'not a url'],
-    ['빈 문자열', ''],
-    ['스킴 없음', 'example.com/path'],
-    ['ftp', 'ftp://example.com/file'],
-    ['file', 'file:///etc/passwd'],
-    ['javascript', 'javascript:alert(1)'],
-    ['data', 'data:text/html,<p>x</p>'],
-    ['userinfo 사용자', 'https://user@example.com/'],
-    ['userinfo 사용자·비밀번호', 'https://user:pass@example.com/'],
-    ['userinfo 로 호스트 위장', 'http://example.com@127.0.0.1/'],
-    ['포트 8080', 'http://example.com:8080/'],
-    ['포트 22', 'http://example.com:22/'],
-    ['포트 6379', 'http://example.com:6379/'],
-    ['포트 0', 'http://example.com:0/'],
-    ['빈 라벨', 'http://example..com/'],
-    ['점만', 'http://./'],
-    ['후행 점 둘', 'http://example.com../'],
-  ])('%s → blocked, DNS 를 묻지 않는다', async (_name, input) => {
-    const lookup = lookupNeverCalled()
-    expect(await checkHost(input, { lookup })).toEqual(BLOCKED)
-    expect(lookup).not.toHaveBeenCalled()
-  })
+    ['URL 이 아님', 'not a url', 'invalid-url'],
+    ['빈 문자열', '', 'invalid-url'],
+    ['스킴 없음', 'example.com/path', 'invalid-url'],
+    ['ftp', 'ftp://example.com/file', 'scheme'],
+    ['file', 'file:///etc/passwd', 'scheme'],
+    ['javascript', 'javascript:alert(1)', 'scheme'],
+    ['data', 'data:text/html,<p>x</p>', 'scheme'],
+    ['userinfo 사용자', 'https://user@example.com/', 'userinfo'],
+    ['userinfo 사용자·비밀번호', 'https://user:pass@example.com/', 'userinfo'],
+    ['userinfo 로 호스트 위장', 'http://example.com@127.0.0.1/', 'userinfo'],
+    ['포트 8080', 'http://example.com:8080/', 'port'],
+    ['포트 22', 'http://example.com:22/', 'port'],
+    ['포트 6379', 'http://example.com:6379/', 'port'],
+    ['포트 0', 'http://example.com:0/', 'port'],
+    ['빈 라벨', 'http://example..com/', 'invalid-url'],
+    ['점만', 'http://./', 'invalid-url'],
+    ['후행 점 둘', 'http://example.com../', 'invalid-url'],
+  ] satisfies ReadonlyArray<[string, string, BlockRule]>)(
+    '%s → blocked(%s), DNS 를 묻지 않는다',
+    async (_name, input, rule) => {
+      const lookup = lookupNeverCalled()
+      expect(await checkHost(input, { lookup })).toEqual(blocked(rule))
+      expect(lookup).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     ['http 기본 포트', 'http://example.com/a?b=1'],
@@ -76,7 +80,7 @@ describe('checkHost — 호스트명 규칙 (S2)', () => {
     ['local 한 라벨', 'http://local/'],
   ])('%s → blocked, DNS 를 묻지 않는다', async (_name, input) => {
     const lookup = lookupNeverCalled()
-    expect(await checkHost(input, { lookup })).toEqual(BLOCKED)
+    expect(await checkHost(input, { lookup })).toEqual(blocked('host-name'))
     expect(lookup).not.toHaveBeenCalled()
   })
 
@@ -117,7 +121,7 @@ describe('checkHost — 숫자 IP 는 DNS 없이 판정 (S2)', () => {
     ['IPv6 ULA', 'http://[fd00::1]/'],
   ])('%s → blocked', async (_name, input) => {
     const lookup = lookupNeverCalled()
-    expect(await checkHost(input, { lookup })).toEqual(BLOCKED)
+    expect(await checkHost(input, { lookup })).toEqual(blocked('ip-literal'))
     expect(lookup).not.toHaveBeenCalled()
   })
 
@@ -157,7 +161,7 @@ describe('checkHost — DNS 해석 결과 전부 검사 (S3)', () => {
     ['IP 가 아닌 값', [{ address: 'not-an-ip', family: 4 }]],
   ])('%s → blocked', async (_name, addresses) => {
     expect(await checkHost('https://example.com/', { lookup: lookupReturning(addresses) })).toEqual(
-      BLOCKED,
+      blocked('resolved-ip'),
     )
   })
 
@@ -174,35 +178,41 @@ describe('checkHost — DNS 해석 결과 전부 검사 (S3)', () => {
     )
   })
 
-  it('실패 결과에는 이유 분류 말고 아무것도 없다 (어느 규칙인지 노출하지 않는다)', async () => {
-    const result = await checkHost('http://127.0.0.1/', { lookup: lookupNeverCalled() })
-    expect(Object.keys(result).sort()).toEqual(['ok', 'reason'])
+  it('막힌 결과에는 이유 분류와 규칙 종류뿐 — 차단된 IP·범위는 담지 않는다 (S10·L6)', async () => {
+    const result = await checkHost('https://example.com/', {
+      lookup: lookupReturning([{ address: '10.0.0.1', family: 4 }]),
+    })
+    expect(Object.keys(result).sort()).toEqual(['ok', 'reason', 'rule'])
+    expect(JSON.stringify(result)).not.toContain('10.0.0.1')
   })
 })
 
 describe('checkHost — 기본 lookup', () => {
   it('lookup 을 주입하지 않아도 숫자 IP 는 판정한다 (DNS 를 쓰지 않는 경로)', async () => {
-    expect(await checkHost('http://127.0.0.1/')).toEqual(BLOCKED)
+    expect(await checkHost('http://127.0.0.1/')).toEqual(blocked('ip-literal'))
     expect((await checkHost('http://93.184.216.34/')).ok).toBe(true)
   })
 })
 
 describe('checkUrlRules — DNS 없는 규칙만 (S2 + 숫자 IP 는 S1)', () => {
   it.each([
-    ['URL 이 아님', 'not a url'],
-    ['data', 'data:image/png;base64,AAAA'],
-    ['userinfo', 'https://user:pass@example.com/a.jpg'],
-    ['userinfo 로 호스트 위장', 'http://example.com@127.0.0.1/'],
-    ['포트 8080', 'https://example.com:8080/a.jpg'],
-    ['localhost 하위 이름', 'http://app.localhost/a.jpg'],
-    ['.internal', 'http://metadata.google.internal/'],
-    ['빈 라벨', 'http://example..com/'],
-    ['사설 IPv4', 'http://192.168.0.1/a.png'],
-    ['16진 루프백', 'http://0x7f000001/'],
-    ['IPv6 링크로컬', 'http://[fe80::1]/'],
-  ])('%s → 막는다', (_name, input) => {
-    expect(checkUrlRules(input)).toEqual({ ok: false })
-  })
+    ['URL 이 아님', 'not a url', 'invalid-url'],
+    ['data', 'data:image/png;base64,AAAA', 'scheme'],
+    ['userinfo', 'https://user:pass@example.com/a.jpg', 'userinfo'],
+    ['userinfo 로 호스트 위장', 'http://example.com@127.0.0.1/', 'userinfo'],
+    ['포트 8080', 'https://example.com:8080/a.jpg', 'port'],
+    ['localhost 하위 이름', 'http://app.localhost/a.jpg', 'host-name'],
+    ['.internal', 'http://metadata.google.internal/', 'host-name'],
+    ['빈 라벨', 'http://example..com/', 'invalid-url'],
+    ['사설 IPv4', 'http://192.168.0.1/a.png', 'ip-literal'],
+    ['16진 루프백', 'http://0x7f000001/', 'ip-literal'],
+    ['IPv6 링크로컬', 'http://[fe80::1]/', 'ip-literal'],
+  ] satisfies ReadonlyArray<[string, string, BlockRule]>)(
+    '%s → 막는다(%s)',
+    (_name, input, rule) => {
+      expect(checkUrlRules(input)).toEqual({ ok: false, rule })
+    },
+  )
 
   it('이름 호스트는 DNS 를 묻지 않고 통과시킨다 — 후행 점을 뗀 이름, ipFamily null', () => {
     const result = checkUrlRules('https://cdn.example.com./img/a.jpg')

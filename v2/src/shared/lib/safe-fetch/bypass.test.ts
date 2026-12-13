@@ -71,7 +71,7 @@ function expectNoInternalConnection(fetch: ReturnType<typeof fetchSequence>) {
 async function expectBlockedBeforeAnyRequest(input: string, lookup: HostLookup = publicLookup()) {
   const fetch = fetchSequence()
   const result = await safeFetchHtml(input, { fetch, lookup })
-  expect(result).toEqual({ ok: false, reason: 'blocked' })
+  expect(result).toMatchObject({ ok: false, reason: 'blocked' })
   expect(fetch).not.toHaveBeenCalled()
 }
 
@@ -237,7 +237,7 @@ describe('우회 시도 — DNS', () => {
     })
     const fetch = fetchSequence(redirectTo('/again'))
     const result = await safeFetchHtml('https://rebind.example.com/', { fetch, lookup })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(fetch).toHaveBeenCalledTimes(1)
     expectNoInternalConnection(fetch)
   })
@@ -265,7 +265,7 @@ describe('우회 시도 — 리다이렉트', () => {
       fetch,
       lookup: publicLookup(),
     })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(fetch).toHaveBeenCalledTimes(1)
     expectNoInternalConnection(fetch)
   })
@@ -276,7 +276,7 @@ describe('우회 시도 — 리다이렉트', () => {
       fetch,
       lookup: publicLookup(),
     })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -290,7 +290,7 @@ describe('우회 시도 — 리다이렉트', () => {
       fetch,
       lookup: publicLookup(),
     })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(fetch).toHaveBeenCalledTimes(3)
     expectNoInternalConnection(fetch)
   })
@@ -301,7 +301,7 @@ describe('우회 시도 — 리다이렉트', () => {
     )
     const fetch = fetchSequence(redirectTo('https://internal-alias.example.net/'))
     const result = await safeFetchHtml('https://shop.example.com/', { fetch, lookup })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expectNoInternalConnection(fetch)
   })
 
@@ -325,7 +325,7 @@ describe('우회 시도 — 리다이렉트', () => {
       fetch,
       lookup: publicLookup(),
     })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(getReader).not.toHaveBeenCalled()
   })
 })
@@ -467,7 +467,7 @@ describe('우회 시도 — IPv4 를 품은 IPv6·폐기된 범위 (S1 갱신 20
       fetch,
       lookup: publicLookup(),
     })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toMatchObject({ ok: false, reason: 'blocked' })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

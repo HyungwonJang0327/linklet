@@ -75,7 +75,7 @@ export async function fetchLinkPreview(
     logger.warn(FETCH_FAILED_EVENT, {
       host: hostOf(input.url),
       code: fetched.reason,
-      status: fetched.status,
+      status: fetched.reason === 'blocked' ? undefined : fetched.status,
     })
 
     if (fetched.reason === 'blocked') {

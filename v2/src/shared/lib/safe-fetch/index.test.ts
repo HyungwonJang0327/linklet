@@ -128,18 +128,18 @@ describe('safeFetchHtml — 정상 응답', () => {
 
 describe('safeFetchHtml — 차단 (요청을 보내지 않는다)', () => {
   it.each([
-    ['사설 IP', 'http://10.0.0.1/'],
-    ['루프백', 'http://127.0.0.1/'],
-    ['클라우드 메타데이터', 'http://169.254.169.254/latest/meta-data/'],
-    ['localhost', 'http://localhost/'],
-    ['비표준 포트', 'https://shop.example.com:8443/'],
-    ['userinfo', 'https://user:pass@shop.example.com/'],
-    ['file 스킴', 'file:///etc/passwd'],
-    ['URL 이 아님', 'not a url'],
-  ])('%s → blocked', async (_name, input) => {
+    ['사설 IP', 'http://10.0.0.1/', 'ip-literal'],
+    ['루프백', 'http://127.0.0.1/', 'ip-literal'],
+    ['클라우드 메타데이터', 'http://169.254.169.254/latest/meta-data/', 'ip-literal'],
+    ['localhost', 'http://localhost/', 'host-name'],
+    ['비표준 포트', 'https://shop.example.com:8443/', 'port'],
+    ['userinfo', 'https://user:pass@shop.example.com/', 'userinfo'],
+    ['file 스킴', 'file:///etc/passwd', 'scheme'],
+    ['URL 이 아님', 'not a url', 'invalid-url'],
+  ])('%s → blocked, 규칙 %s·hop 0 (로그용 L6)', async (_name, input, rule) => {
     const fetch = fetchSequence()
     const result = await safeFetchHtml(input, { fetch, lookup: publicLookup() })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
+    expect(result).toEqual({ ok: false, reason: 'blocked', rule, hop: 0 })
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -149,6 +149,8 @@ describe('safeFetchHtml — 차단 (요청을 보내지 않는다)', () => {
     expect(await safeFetchHtml('https://rebind.example.com/', { fetch, lookup })).toEqual({
       ok: false,
       reason: 'blocked',
+      rule: 'resolved-ip',
+      hop: 0,
     })
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -209,26 +211,29 @@ describe('safeFetchHtml — 리다이렉트는 hop 마다 다시 검사 (S4)', (
   })
 
   it.each([
-    ['사설 IP', 'http://10.0.0.1/admin'],
-    ['루프백', 'http://127.0.0.1/'],
-    ['메타데이터', 'http://169.254.169.254/latest/meta-data/'],
-    ['진수 표기 루프백', 'http://2130706433/'],
-    ['localhost', 'http://localhost/'],
-    ['비표준 포트', 'http://shop.example.com:6379/'],
-    ['file 스킴', 'file:///etc/passwd'],
-    ['ftp 스킴', 'ftp://shop.example.com/file'],
-    ['userinfo', 'https://a:b@shop.example.com/'],
-  ])('리다이렉트 대상이 %s 면 blocked — 그 요청은 나가지 않는다', async (_name, location) => {
-    const first = redirectTo(location)
-    const fetch = fetchSequence(first)
-    const result = await safeFetchHtml('https://shop.example.com/', {
-      fetch,
-      lookup: publicLookup(),
-    })
-    expect(result).toEqual({ ok: false, reason: 'blocked' })
-    expect(fetch).toHaveBeenCalledTimes(1)
-    expect(first.close).toHaveBeenCalled()
-  })
+    ['사설 IP', 'http://10.0.0.1/admin', 'ip-literal'],
+    ['루프백', 'http://127.0.0.1/', 'ip-literal'],
+    ['메타데이터', 'http://169.254.169.254/latest/meta-data/', 'ip-literal'],
+    ['진수 표기 루프백', 'http://2130706433/', 'ip-literal'],
+    ['localhost', 'http://localhost/', 'host-name'],
+    ['비표준 포트', 'http://shop.example.com:6379/', 'port'],
+    ['file 스킴', 'file:///etc/passwd', 'scheme'],
+    ['ftp 스킴', 'ftp://shop.example.com/file', 'scheme'],
+    ['userinfo', 'https://a:b@shop.example.com/', 'userinfo'],
+  ])(
+    '리다이렉트 대상이 %s 면 blocked(규칙 %s·hop 1) — 그 요청은 나가지 않는다',
+    async (_name, location, rule) => {
+      const first = redirectTo(location)
+      const fetch = fetchSequence(first)
+      const result = await safeFetchHtml('https://shop.example.com/', {
+        fetch,
+        lookup: publicLookup(),
+      })
+      expect(result).toEqual({ ok: false, reason: 'blocked', rule, hop: 1 })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(first.close).toHaveBeenCalled()
+    },
+  )
 
   it('리다이렉트 뒤 호스트의 DNS 가 사설 주소면 blocked', async () => {
     const fetch = fetchSequence(redirectTo('https://internal-alias.example.com/'))
@@ -238,6 +243,8 @@ describe('safeFetchHtml — 리다이렉트는 hop 마다 다시 검사 (S4)', (
     expect(await safeFetchHtml('https://shop.example.com/', { fetch, lookup })).toEqual({
       ok: false,
       reason: 'blocked',
+      rule: 'resolved-ip',
+      hop: 1,
     })
     expect(fetch).toHaveBeenCalledTimes(1)
   })
@@ -404,9 +411,10 @@ describe('safeFetchHtml — 시간 상한 (S6)', () => {
 })
 
 describe('safeFetchHtml — 결과에 내부 정보가 없다 (S10)', () => {
-  it('실패 결과의 키는 ok·reason(·status) 뿐이다', async () => {
+  it('실패 결과의 키는 ok·reason(·status), 차단이면 로그용 rule·hop 까지 — 차단된 주소는 담지 않는다 (S10·L6)', async () => {
     const blocked = await safeFetchHtml('http://127.0.0.1/', { fetch: fetchSequence() })
-    expect(Object.keys(blocked).sort()).toEqual(['ok', 'reason'])
+    expect(Object.keys(blocked).sort()).toEqual(['hop', 'ok', 'reason', 'rule'])
+    expect(JSON.stringify(blocked)).not.toContain('127.0.0.1')
 
     const upstream = await safeFetchHtml('https://shop.example.com/', {
       fetch: fetchSequence(respond(500)),

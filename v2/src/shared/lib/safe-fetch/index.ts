@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { checkHost, type HostLookup } from './host-check'
+import { type BlockRule, checkHost, type HostLookup } from './host-check'
 import { pinnedFetch, type PinnedFetch, type PinnedResponse } from './pinned-fetch'
 import { decodeHtml, isHtmlContentType, readBodyCapped } from './read-html'
 
@@ -8,7 +8,7 @@ import { decodeHtml, isHtmlContentType, readBodyCapped } from './read-html'
 // 근거: decisions/link-preview.md 안건 1 S1~S10 (AUDIT H2 SSRF).
 // 흐름: hop 마다 [host-check: URL 규칙 → DNS → IP 정책] → [검사한 주소로 고정 접속] → 3xx 면 Location 으로 처음부터 다시.
 
-export { checkUrlRules, type UrlRuleResult } from './host-check'
+export { type BlockRule, checkUrlRules, type UrlRuleResult } from './host-check'
 
 export const MAX_REDIRECTS = 3
 export const TOTAL_TIMEOUT_MS = 8_000
@@ -29,7 +29,8 @@ const REQUEST_HEADERS: Readonly<Record<string, string>> = {
 }
 
 /**
- * - `blocked`: 정책상 접속하지 않았다(처음 URL 이든 리다이렉트 대상이든). 어느 규칙인지는 담지 않는다
+ * - `blocked`: 정책상 접속하지 않았다(처음 URL 이든 리다이렉트 대상이든). 어느 규칙인지(`rule`)·몇 번째 hop 인지(`hop`)는
+ *   서버 로그 전용이다 — 응답에 넣지 않는다(S10·L6)
  * - `redirect-limit`: 리다이렉트가 MAX_REDIRECTS 를 넘었다
  * - `timeout`: 전체 시간 상한
  * - `too-large`: 예약(S5 — 지금은 상한에서 잘라 성공으로 돌려주므로 발생하지 않는다)
@@ -48,7 +49,18 @@ export type SafeFetchResult =
       /** 본문이 크기 상한에서 잘렸다 */
       readonly truncated: boolean
     }
-  | { readonly ok: false; readonly reason: SafeFetchFailureReason; readonly status?: number }
+  | {
+      readonly ok: false
+      readonly reason: 'blocked'
+      readonly rule: BlockRule
+      /** 0 은 처음 URL, 1 이상은 몇 번째 리다이렉트 대상에서 막혔는지 */
+      readonly hop: number
+    }
+  | {
+      readonly ok: false
+      readonly reason: Exclude<SafeFetchFailureReason, 'blocked'>
+      readonly status?: number
+    }
 
 export type SafeFetchDeps = {
   readonly fetch?: PinnedFetch
@@ -57,8 +69,10 @@ export type SafeFetchDeps = {
   readonly timeoutMs?: number
 }
 
-const fail = (reason: SafeFetchFailureReason, status?: number): SafeFetchResult =>
-  status === undefined ? { ok: false, reason } : { ok: false, reason, status }
+const fail = (
+  reason: Exclude<SafeFetchFailureReason, 'blocked'>,
+  status?: number,
+): SafeFetchResult => (status === undefined ? { ok: false, reason } : { ok: false, reason, status })
 
 /** signal 이 끊기면 같이 reject 된다 — DNS lookup 처럼 신호를 받지 않는 작업에 쓴다 */
 function withAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -101,7 +115,11 @@ export async function safeFetchHtml(
   try {
     for (;;) {
       const check = await withAbort(checkHost(target, { lookup: deps.lookup }), signal)
-      if (!check.ok) return fail(check.reason === 'blocked' ? 'blocked' : 'upstream')
+      if (!check.ok) {
+        return check.reason === 'blocked'
+          ? { ok: false, reason: 'blocked', rule: check.rule, hop: redirects }
+          : fail('upstream')
+      }
 
       response = await fetchPinned(check.url, {
         addresses: check.addresses,

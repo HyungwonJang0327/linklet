@@ -153,7 +153,7 @@ describe('POST /api/link-previews', () => {
   })
 
   it('차단된 주소 — 400 VALIDATION_FAILED, details 는 url·not_allowed 뿐(차단 이유 없음)', async () => {
-    safeFetchHtml.mockResolvedValue({ ok: false, reason: 'blocked' })
+    safeFetchHtml.mockResolvedValue({ ok: false, reason: 'blocked', rule: 'ip-literal', hop: 0 })
     const res = await post({ url: 'http://169.254.169.254/latest/meta-data/' })
     expect(res.status).toBe(400)
     expect(await res.json()).toStrictEqual({

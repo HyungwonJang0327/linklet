@@ -157,7 +157,7 @@ describe('fetchLinkPreview — 성공', () => {
 
 describe('fetchLinkPreview — 실패 매핑', () => {
   it('차단된 주소 → 400 VALIDATION_FAILED, details 는 url·not_allowed 뿐', async () => {
-    const { deps } = setup({ ok: false, reason: 'blocked' })
+    const { deps } = setup({ ok: false, reason: 'blocked', rule: 'ip-literal', hop: 0 })
     const error = await errorOf(fetchLinkPreview(USER, INPUT, deps))
     expect(error.code).toBe('VALIDATION_FAILED')
     expect(error.status).toBe(400)
@@ -208,7 +208,7 @@ describe('fetchLinkPreview — 실패 로그 (L1)', () => {
   })
 
   it('차단된 주소도 예외 없이 같은 형태로 남긴다', async () => {
-    const { deps, warn } = setup({ ok: false, reason: 'blocked' })
+    const { deps, warn } = setup({ ok: false, reason: 'blocked', rule: 'ip-literal', hop: 0 })
     await errorOf(fetchLinkPreview(USER, { url: 'http://10.0.0.5:8080/admin?x=1' }, deps))
     expect(warn).toHaveBeenCalledExactlyOnceWith(FETCH_FAILED_EVENT, {
       host: '10.0.0.5',
@@ -270,7 +270,7 @@ describe('fetchLinkPreview — 요청 빈도 제한 (R1·R2)', () => {
   })
 
   it.each<[string, SafeFetchResult]>([
-    ['차단된 주소', { ok: false, reason: 'blocked' }],
+    ['차단된 주소', { ok: false, reason: 'blocked', rule: 'ip-literal', hop: 0 }],
     ['대상 실패', { ok: false, reason: 'upstream', status: 500 }],
   ])('%s 로 끝난 요청도 1회로 센다 — 내부망 탐색 시도를 세기 위해', async (_name, result) => {
     const { deps } = setup(result)
