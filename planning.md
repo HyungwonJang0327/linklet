@@ -88,6 +88,7 @@
 | fetch 클라이언트 | `shared/lib/fetch-client.ts` 하나 — 실패는 `ApiClientError` throw, 응답 없음 `NETWORK`·비스키마 응답은 429 `RATE_LIMITED`·5xx `INTERNAL`·그 밖 `UNKNOWN`(클라이언트 전용 코드, E1 표 밖), 취소는 그대로 다시 throw, 성공은 봉투 그대로(204 `null`), 경로 `/api/` 만 | fetch-client.md |
 | 로그 | 예상 못한 실패만, 구조화 로그 + Sentry, 개인정보 금지 | error-handling.md |
 | 정상 응답 | `{ data }` / `{ data, nextCursor }`, 커서, 빈 배열, 204, null 명시, 문자열 id | api-response.md |
+| API 명세서 | Zod(요청 `schema.ts`·응답 `dto.ts`) → zod-openapi 로 OpenAPI 3.1 `v2/openapi.json`(커밋, 스냅숏 테스트로 갱신 누락 차단), `route.ts` ↔ 문서 경로 일치 테스트, 개발 전용 Swagger UI `/dev/api-docs`(운영 404) | api-spec.md |
 | 공유 URL | `/w/{shareId}` — PK와 별도 공유 전용 ID, 재발급 가능 | api-response.md |
 | 입력 검증 | `features/*/schema.ts` Zod 공유, Route Handler에서 파싱 | api-response.md |
 | 테스트 | 순수 로직·서비스(Docker Postgres)·계약·E2E, 대상 한정 커버리지 80%, 기준선 E2E는 `v2/e2e/baseline/` + 로컬 Docker 전용 DB(로컬만) + psql 고정 SQL 시드. v2 E2E 서버는 통합 테스트 DB 재사용, 로그인은 시드 세션 + 서명 쿠키 주입 | testing.md |
