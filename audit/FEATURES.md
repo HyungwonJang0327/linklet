@@ -103,7 +103,7 @@
 |---|---|---|---|---|---|---|---|
 | I01 | 헬스 체크 | GET /api/health | 개선 | 실패 시 DB 에러 메시지 노출 | 3 | 단위: 실패 시 일반 문구만 | 동등성 확인 (2026-11-15 — `v2/src/app/api/health/route.test.ts` 5건: 503 본문에 DB 메시지 없음 / 통합 1건 200 / 실기동 curl 200. 실패는 `503 UNAVAILABLE`, 성공 `{data:{status:'ok'}}` 로 형태 변경 — E1·R3) |
 | I02 | 시크릿 스캔 | 없음 | 신규 | 사용자 원칙, PUBLIC 리포 | 0 | 수동: pre-commit에서 테스트 시크릿 커밋 차단, CI 실패 확인 | 동등성 확인 (2026-11-22 — `.githooks/pre-commit`(9be6e72) + `secret-scan.yml`(860d773). 수동: 무작위 `ghp_` 토큰 형태를 staged 하고 훅 실행 → `leaks found: 1`, exit 1 로 차단(11-22). AWS 문서 예시 키 `AKIA…EXAMPLE` 은 gitleaks 기본 allowlist 라 통과 — 실제 값은 아니므로 문제 없음. CI 스캔은 PR #10~#20 전부 실행·통과(실제 시크릿을 push 해 실패를 재현하지는 않음) |
-| I03 | CI (lint·typecheck·test·E2E) | 없음 | 신규 | 완료 기준 5 | 0 | 수동: PR에서 모든 체크 실행 | 이식 완료 (2026-11-22 — `v2-ci.yml`(230c415): lint·format·typecheck·test:coverage(service container Postgres, PR #19)·build 가 PR #10~#20 에서 전부 실행·통과. **E2E 단계 미추가**(tester todo) → 추가 후 동등성 확인) |
+| I03 | CI (lint·typecheck·test·E2E) | 없음 | 신규 | 완료 기준 5 | 0 | 수동: PR에서 모든 체크 실행 | 동등성 확인 (2026-12-13 — E2E 잡 추가(`b07600f`, PR #23) 뒤 PR #23~#30 전부에서 `quality`(lint·format·typecheck·test:coverage·build)·`e2e`(Playwright chromium)·`gitleaks` 실행·통과(`gh pr checks`). 이전: 2026-11-22 이식 완료 — `v2-ci.yml`(230c415), PR #10~#20) |
 
 ---
 
