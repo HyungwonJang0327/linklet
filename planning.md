@@ -76,6 +76,7 @@
 | 주제 | 결정 | 문서 |
 |---|---|---|
 | 리뉴얼 전략 | 병행 재구축 `v2/`, 교체 시점에 기존 코드 일괄 제거 | renewal-strategy.md |
+| 브랜치 | 기능 브랜치는 `develop` 에서 따서 `develop` 으로 PR, 릴리스 때만 `develop` → `main`. GitHub 기본 브랜치 `develop`. 배포 브랜치·hotfix 는 첫 배포 때 | branch-strategy.md |
 | 예산 | 무료 티어 안에서만 | INTENT.md, tech-stack.md |
 | 아키텍처 | 기능별 폴더, REST + TanStack Query, 권한은 서비스 한 곳, ESLint import 경계 | architecture.md |
 | 에러 응답 | `{ error: { code, message, details? } }`, `AppError`, code 기반 재시도·문구 | error-handling.md |
