@@ -56,6 +56,7 @@ v2/
 │  ├─ shared/i18n/              # 사전 3개(ko·en·ja) + 타입 안전 t()
 │  ├─ shared/config/env.ts      # Zod 환경변수 스키마 (부팅 검증)
 │  ├─ server/                   # 서버 전용: db.ts · auth.ts · storage.ts · logger.ts
+│  ├─ openapi/                  # API 명세서 조립 → v2/openapi.json (decisions/api-spec.md, 테스트에서만 실행)
 │  └─ proxy.ts                  # Next 16 (middleware 아님)
 ├─ prisma/  schema.prisma · migrations/(migration.sql + down.sql) · seed.mts · lib/(로컬 DB 가드 등 순수 모듈)
 └─ e2e/                         # Playwright
