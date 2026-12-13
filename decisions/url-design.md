@@ -35,7 +35,7 @@
 | `GET·PATCH·DELETE /api/wishlists/{id}` | 상세 · 수정 · 삭제 |
 | `POST /api/wishlists/{id}/items` | 아이템 추가 |
 | `PUT /api/wishlists/{id}/items/order` | 순서 변경 (`{ itemIds }` — 지금 아이템 전체와 같은 집합, `wishlist.md` W17) |
-| `POST /api/wishlists/{id}/item-deletions` | 아이템 일괄 삭제 (`{ itemIds }`, 전부 아니면 전무 — `wishlist.md` W16. `DELETE` 본문은 RFC 9110 에서 의미가 정해지지 않아 쓰지 않는다) |
+| `POST /api/wishlists/{id}/item-deletions` | 아이템 일괄 삭제 (`{ itemIds }` — 없는 id 무시, 타인 아이템이 섞이면 409 전부 거부, `wishlist.md` W16. `DELETE` 본문은 RFC 9110 에서 의미가 정해지지 않아 쓰지 않는다) |
 | `PATCH·DELETE /api/items/{id}` | 수정(받음 표시 `{ isReceived }` 포함) · 삭제 |
 | `POST /api/wishlists/{id}/share-id` | 공유 링크 재발급 |
 | `POST /api/link-previews` | URL 메타데이터 추출 (기존 `/api/metadata`) |
