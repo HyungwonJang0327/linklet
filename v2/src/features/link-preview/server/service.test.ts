@@ -4,6 +4,7 @@ import { ANONYMOUS, type Requester } from '@/features/auth'
 import { AppError } from '@/shared/lib/api-error'
 import { createMemoryRateLimiter } from '@/shared/lib/rate-limit'
 import type { SafeFetchResult } from '@/shared/lib/safe-fetch'
+import { HTTP_URL_MAX } from '@/shared/lib/validation'
 
 import {
   FETCH_FAILED_EVENT,
@@ -96,6 +97,28 @@ describe('fetchLinkPreview — 성공', () => {
       url: 'http://m.other-shop.example.net/goods/7',
       imageUrl: 'http://m.other-shop.example.net/img/a.jpg',
       siteName: 'm.other-shop.example.net',
+    })
+  })
+
+  describe('최종 주소 길이 (P13)', () => {
+    const FINAL_BASE = 'https://m.other-shop.example.net/goods/7?q='
+    const finalUrlOfLength = (length: number) => FINAL_BASE + 'a'.repeat(length - FINAL_BASE.length)
+    const html = '<title>상품</title><meta property="og:image" content="/img/a.jpg">'
+
+    it('정확히 HTTP_URL_MAX 면 최종 주소 그대로', async () => {
+      const finalUrl = finalUrlOfLength(HTTP_URL_MAX)
+      const { deps } = setup(ok(html, finalUrl))
+      await expect(fetchLinkPreview(USER, INPUT, deps)).resolves.toMatchObject({ url: finalUrl })
+    })
+
+    it('넘으면 url 은 입력 주소 — 이미지·사이트명은 여전히 최종 주소 기준', async () => {
+      const { deps } = setup(ok(html, finalUrlOfLength(HTTP_URL_MAX + 1)))
+      await expect(fetchLinkPreview(USER, INPUT, deps)).resolves.toMatchObject({
+        url: INPUT.url,
+        title: '상품',
+        imageUrl: 'https://m.other-shop.example.net/img/a.jpg',
+        siteName: 'm.other-shop.example.net',
+      })
     })
   })
 

@@ -6,12 +6,13 @@ import { postgresRateLimiter } from '@/server/rate-limiter'
 import { AppError } from '@/shared/lib/api-error'
 import type { RateLimiter, RateLimitRule } from '@/shared/lib/rate-limit'
 import { safeFetchHtml, type SafeFetchResult } from '@/shared/lib/safe-fetch'
+import { HTTP_URL_MAX } from '@/shared/lib/validation'
 
 import type { LinkPreviewDto, LinkPreviewInput } from '../schema'
 import { parseLinkPreview } from './parser'
 
 // 링크 미리보기 서비스 — 권한 → 요청 빈도 제한 → 외부 요청(safe-fetch) → 파싱 → DTO.
-// 결정: decisions/link-preview.md S10(실패 분류)·P8(빈 결과)·R1~R4(빈도 제한)·L1(로그), decisions/error-handling.md E1.
+// 결정: decisions/link-preview.md S10(실패 분류)·P8(빈 결과)·P13(응답 길이)·R1~R4(빈도 제한)·L1(로그), decisions/error-handling.md E1.
 
 /** 차단된 주소의 `details[].code`. 어느 규칙에 걸렸는지는 어디에도 담지 않는다(S10) */
 export const URL_NOT_ALLOWED_CODE = 'not_allowed'
@@ -48,6 +49,7 @@ function hostOf(url: string): string | undefined {
  * - 차단된 주소(내부망 등) → 400 `VALIDATION_FAILED` + `details [{ path: 'url', code: 'not_allowed' }]`
  * - 대상 사이트 실패(오류 응답·시간 초과·HTML 아님·리다이렉트 초과) → 502 `UPSTREAM_FAILED`
  * - 제목·이미지·가격을 못 찾은 것은 실패가 아니다 — 못 찾은 값이 `null` 인 DTO(P8)
+ * - `url` 은 리다이렉트를 따라간 최종 주소. 단 `HTTP_URL_MAX` 를 넘으면 입력 주소(P13)
  */
 export async function fetchLinkPreview(
   requester: Requester,
@@ -85,7 +87,9 @@ export async function fetchLinkPreview(
   const parsed = parseLinkPreview(fetched.html, fetched.finalUrl)
 
   return {
-    url: parsed.url,
+    // 최종 주소가 저장 규칙(`httpUrl` 길이)을 넘으면 입력 주소로 — 같은 상품에 닿고, 입력은 이미 상한 안이다(P13).
+    // 이미지·사이트명 해석은 파서가 최종 주소로 이미 끝냈다
+    url: parsed.url.length > HTTP_URL_MAX ? input.url : parsed.url,
     title: parsed.title ?? null,
     description: parsed.description ?? null,
     imageUrl: parsed.imageUrl ?? null,
