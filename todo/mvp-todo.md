@@ -103,6 +103,7 @@
 - [ ] 핵심 흐름 E2E(로그인 → 생성 → 아이템 추가 → 공유 열람) CI 통과 — 완료 기준 5
 - [ ] 첫 배포: Vercel 프리뷰(`v2/` 루트) + Neon v2 DB + WAF (사용자 작업 선행)
   - 배포 뒤 수동 확인(security-reviewer 2026-11-28 미확인): 실제 `Set-Cookie` 가 `__Secure-better-auth.session_token; Secure; HttpOnly; SameSite=Lax` 인지, Better Auth rate limit 이 DB 저장으로 동작하는지
+  - 배포 뒤 실측(security-reviewer 2026-12-13 재검토 — 추정으로 남은 전제 3건): ① Vercel 이 넘기는 `x-forwarded-for` 가 항상 주소 1개인지(link-preview R8 — 아니면 로그인 빈도 제한이 공유 버킷) ② Vercel 런타임 로그가 콘솔 줄에 붙이는 요청 메타데이터(경로·클라이언트 IP)— 있으면 `link_preview.fetch_failed` 의 host 가 사람과 연결된다(안건 5 L1 전제) ③ 한 함수 인스턴스가 요청을 동시에 처리하는지(파서는 동기라 막히는 범위가 달라진다 — H5)
 - [ ] 수동: 카카오톡·슬랙 링크 미리보기 — 완료 기준 2
 
 ## Phase 6 — 꾸미기·설정 (F27–F32)
