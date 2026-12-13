@@ -131,6 +131,16 @@
               }
             }
           },
+          "403": {
+            "description": "`FORBIDDEN` — 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "`RATE_LIMITED` — 사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)",
             "headers": {

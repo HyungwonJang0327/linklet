@@ -15,3 +15,28 @@ describe('openapi.json', () => {
     expect(JSON.stringify(buildOpenApiDocument())).toBe(JSON.stringify(buildOpenApiDocument()))
   })
 })
+
+// decisions/error-handling.md E7 — createHandler 는 쓰기 메서드에 출처 검사 403 을 낸다. 명세에서 빠뜨리지 않게
+describe('쓰기 메서드의 403', () => {
+  const WRITE_METHODS = ['post', 'put', 'patch', 'delete']
+
+  it('모든 쓰기 메서드 응답에 403 과 출처 검사 설명이 있다', () => {
+    const paths = buildOpenApiDocument().paths ?? {}
+    const writes = Object.entries(paths).flatMap(([path, item]) =>
+      Object.entries(item ?? {})
+        .filter(([method]) => WRITE_METHODS.includes(method))
+        .map(([method, operation]) => ({
+          path,
+          method,
+          operation: operation as { responses?: Record<string, { description?: string }> },
+        })),
+    )
+    expect(writes.length).toBeGreaterThan(0)
+    for (const { path, method, operation } of writes) {
+      expect(
+        operation.responses?.['403']?.description,
+        `${method.toUpperCase()} ${path}`,
+      ).toContain('다른 출처에서 온 쓰기 요청')
+    }
+  })
+})
