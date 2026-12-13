@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  parse5@7.3.0:
+    hash: 7fd36f10c66e1e2db7360d247e230f8cc6d57b96c1a71dc30d36498eddafe3b1
+    path: patches/parse5@7.3.0.patch
+
 importers:
 
   .:
@@ -5331,7 +5336,7 @@ snapshots:
       domutils: 3.2.2
       encoding-sniffer: 0.2.1
       htmlparser2: 10.1.0
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=7fd36f10c66e1e2db7360d247e230f8cc6d57b96c1a71dc30d36498eddafe3b1)
       parse5-htmlparser2-tree-adapter: 7.1.0
       parse5-parser-stream: 7.1.2
       undici: 7.30.5
@@ -6615,13 +6620,13 @@ snapshots:
   parse5-htmlparser2-tree-adapter@7.1.0:
     dependencies:
       domhandler: 5.0.3
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=7fd36f10c66e1e2db7360d247e230f8cc6d57b96c1a71dc30d36498eddafe3b1)
 
   parse5-parser-stream@7.1.2:
     dependencies:
-      parse5: 7.3.0
+      parse5: 7.3.0(patch_hash=7fd36f10c66e1e2db7360d247e230f8cc6d57b96c1a71dc30d36498eddafe3b1)
 
-  parse5@7.3.0:
+  parse5@7.3.0(patch_hash=7fd36f10c66e1e2db7360d247e230f8cc6d57b96c1a71dc30d36498eddafe3b1):
     dependencies:
       entities: 6.0.1
 

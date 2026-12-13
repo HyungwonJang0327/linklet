@@ -1,0 +1,108 @@
+diff --git a/dist/cjs/tokenizer/index.js b/dist/cjs/tokenizer/index.js
+index 90a6876e765311e0ea288218c33261693cf53a65..9894373effe0f705ad405467154e82bfe2e655f1 100644
+--- a/dist/cjs/tokenizer/index.js
++++ b/dist/cjs/tokenizer/index.js
+@@ -163,6 +163,8 @@ class Tokenizer {
+         this.currentCharacterToken = null;
+         this.currentToken = null;
+         this.currentAttr = { name: '', value: '' };
++        // [linklet patch] 속성 이름 Set — 64개를 넘는 태그에서만 만든다(parse5 8.1.1 에서 옮김)
++        this.currentAttrNames = null;
+         this.preprocessor = new preprocessor_js_1.Preprocessor(handler);
+         this.currentLocation = this.getCurrentLocation(-1);
+         this.entityDecoder = new decode_1.EntityDecoder(decode_1.htmlDecodeTree, (cp, consumed) => {
+@@ -279,6 +281,7 @@ class Tokenizer {
+     }
+     //Token creation
+     _createStartTagToken() {
++        this.currentAttrNames = null;
+         this.currentToken = {
+             type: token_js_1.TokenType.START_TAG,
+             tagName: '',
+@@ -290,6 +293,7 @@ class Tokenizer {
+         };
+     }
+     _createEndTagToken() {
++        this.currentAttrNames = null;
+         this.currentToken = {
+             type: token_js_1.TokenType.END_TAG,
+             tagName: '',
+@@ -336,7 +340,23 @@ class Tokenizer {
+         var _a;
+         var _b;
+         const token = this.currentToken;
+-        if ((0, token_js_1.getTokenAttr)(token, this.currentAttr.name) === null) {
++        // [linklet patch] 중복 검사가 속성 목록 전체 선형 탐색이라 한 태그 안에서 제곱이었다(이름 2MB 단일 태그 약 100초).
++        // parse5 8.1.1 처럼 65번째 새 이름부터 Set 으로 판정한다 — decisions/link-preview.md H5
++        const name = this.currentAttr.name;
++        const names = this.currentAttrNames;
++        let isNew;
++        if (names === null) {
++            isNew = (0, token_js_1.getTokenAttr)(token, name) === null;
++            if (isNew && token.attrs.length === 64) {
++                this.currentAttrNames = new Set(token.attrs.map((attr) => attr.name)).add(name);
++            }
++        }
++        else {
++            isNew = !names.has(name);
++            if (isNew)
++                names.add(name);
++        }
++        if (isNew) {
+             token.attrs.push(this.currentAttr);
+             if (token.location && this.currentLocation) {
+                 const attrLocations = ((_a = (_b = token.location).attrs) !== null && _a !== void 0 ? _a : (_b.attrs = Object.create(null)));
+diff --git a/dist/tokenizer/index.js b/dist/tokenizer/index.js
+index e84f820656fd7d7001160a019126f18c4cec524f..537a9afc558d74f941535c7c8690bbc206e0db06 100644
+--- a/dist/tokenizer/index.js
++++ b/dist/tokenizer/index.js
+@@ -160,6 +160,8 @@ export class Tokenizer {
+         this.currentCharacterToken = null;
+         this.currentToken = null;
+         this.currentAttr = { name: '', value: '' };
++        // [linklet patch] 속성 이름 Set — 64개를 넘는 태그에서만 만든다(parse5 8.1.1 에서 옮김)
++        this.currentAttrNames = null;
+         this.preprocessor = new Preprocessor(handler);
+         this.currentLocation = this.getCurrentLocation(-1);
+         this.entityDecoder = new EntityDecoder(htmlDecodeTree, (cp, consumed) => {
+@@ -276,6 +278,7 @@ export class Tokenizer {
+     }
+     //Token creation
+     _createStartTagToken() {
++        this.currentAttrNames = null;
+         this.currentToken = {
+             type: TokenType.START_TAG,
+             tagName: '',
+@@ -287,6 +290,7 @@ export class Tokenizer {
+         };
+     }
+     _createEndTagToken() {
++        this.currentAttrNames = null;
+         this.currentToken = {
+             type: TokenType.END_TAG,
+             tagName: '',
+@@ -333,7 +337,23 @@ export class Tokenizer {
+         var _a;
+         var _b;
+         const token = this.currentToken;
+-        if (getTokenAttr(token, this.currentAttr.name) === null) {
++        // [linklet patch] 중복 검사가 속성 목록 전체 선형 탐색이라 한 태그 안에서 제곱이었다(이름 2MB 단일 태그 약 100초).
++        // parse5 8.1.1 처럼 65번째 새 이름부터 Set 으로 판정한다 — decisions/link-preview.md H5
++        const name = this.currentAttr.name;
++        const names = this.currentAttrNames;
++        let isNew;
++        if (names === null) {
++            isNew = getTokenAttr(token, name) === null;
++            if (isNew && token.attrs.length === 64) {
++                this.currentAttrNames = new Set(token.attrs.map((attr) => attr.name)).add(name);
++            }
++        }
++        else {
++            isNew = !names.has(name);
++            if (isNew)
++                names.add(name);
++        }
++        if (isNew) {
+             token.attrs.push(this.currentAttr);
+             if (token.location && this.currentLocation) {
+                 const attrLocations = ((_a = (_b = token.location).attrs) !== null && _a !== void 0 ? _a : (_b.attrs = Object.create(null)));

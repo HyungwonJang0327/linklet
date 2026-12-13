@@ -21,6 +21,17 @@ function elapsed(run: () => unknown): number {
 
 const page = (inner: string) => `<!doctype html><html><head></head><body>${inner}</body></html>`
 
+/** ` a0 a1 a2 …` — 길이가 size 에 닿을 때까지 서로 다른 속성 이름 */
+function manyAttrNames(size: number): string {
+  const parts: string[] = []
+  for (let k = 0, length = 0; length < size; k++) {
+    const part = ` a${k}`
+    parts.push(part)
+    length += part.length
+  }
+  return parts.join('')
+}
+
 describe('파서 시간 예산 — 정규식 역추적', () => {
   it.each<[string, () => unknown]>([
     ['normalizeAmount — 쉼표 열 뒤 숫자', () => normalizeAmount(`1${','.repeat(LONG)}1`)],
@@ -73,6 +84,13 @@ describe('파서 시간 예산 — HTML 경로', () => {
     [
       '형제 많은 곳 뒤 테이블의 밀려나는 텍스트',
       page(`${'<i></i>'.repeat(50_000)}<table>${'x<!---->'.repeat(50_000)}`),
+    ],
+    // 토크나이저의 속성 이름 중복 검사(트리 전 단계라 H5 상한 밖) — v2/patches/parse5@7.3.0.patch.
+    // 고치기 전: 한 태그 200KB 1.3초, 2MB 약 100초(security-reviewer 2026-12-13 H-A)
+    ['한 태그에 서로 다른 속성 이름 2MB', page(`<div${manyAttrNames(2_000_000)}>`)],
+    [
+      '태그 10개에 각각 서로 다른 속성 이름 200KB',
+      page(`<div${manyAttrNames(200_000)}></div>`.repeat(10)),
     ],
   ])(`%s — ${BUDGET_MS}ms 안에 끝난다`, (_name, html) => {
     expect(elapsed(() => parseLinkPreview(html, URL))).toBeLessThan(BUDGET_MS)
