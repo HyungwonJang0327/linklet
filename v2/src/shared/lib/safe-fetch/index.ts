@@ -8,6 +8,8 @@ import { decodeHtml, isHtmlContentType, readBodyCapped } from './read-html'
 // 근거: decisions/link-preview.md 안건 1 S1~S10 (AUDIT H2 SSRF).
 // 흐름: hop 마다 [host-check: URL 규칙 → DNS → IP 정책] → [검사한 주소로 고정 접속] → 3xx 면 Location 으로 처음부터 다시.
 
+export { checkUrlRules, type UrlRuleResult } from './host-check'
+
 export const MAX_REDIRECTS = 3
 export const TOTAL_TIMEOUT_MS = 8_000
 

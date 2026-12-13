@@ -8,6 +8,7 @@ import { isBlockedIp } from './ip-policy'
 // safe-fetch URL·호스트 검사 — 요청을 보내기 전에 "이 URL 로 접속해도 되는가" 를 판정한다.
 // 근거: decisions/link-preview.md 안건 1 S2(프로토콜·userinfo·호스트명·포트) · S3(DNS 해석 결과 전부 검사).
 // 리다이렉트 hop 마다 다시 호출된다(S4). 네트워크는 lookup 하나뿐이고 주입할 수 있어 테스트는 DNS 없이 돈다.
+// DNS 없이 판정할 수 있는 부분(checkUrlRules)은 따로 내보낸다 — 미리보기 imageUrl 검사가 같은 규칙을 쓴다(P10 보강).
 
 export type ResolvedAddress = { readonly address: string; readonly family: 4 | 6 }
 
@@ -30,6 +31,19 @@ export type HostCheckResult =
     }
   | { readonly ok: false; readonly reason: 'blocked' | 'unresolved' }
 
+/**
+ * DNS 없이 내린 판정. 통과하면 검사용 호스트 이름(IPv6 는 대괄호 없이, 후행 점 제거)과
+ * 숫자 IP 여부(`ipFamily` — 이름이면 null)를 준다. 막혔으면 어느 규칙인지는 담지 않는다(S10)
+ */
+export type UrlRuleResult =
+  | {
+      readonly ok: true
+      readonly url: URL
+      readonly hostname: string
+      readonly ipFamily: 4 | 6 | null
+    }
+  | { readonly ok: false }
+
 const ALLOWED_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:'])
 /** `URL.port` 는 스킴 기본 포트면 빈 문자열이다 */
 const ALLOWED_PORTS: ReadonlySet<string> = new Set(['', '80', '443'])
@@ -40,6 +54,7 @@ const BLOCKED_HOST_SUFFIXES: ReadonlyArray<string> = ['localhost', 'local', 'int
 const systemLookup: HostLookup = (hostname) => dnsLookup(hostname, { all: true })
 
 const BLOCKED: HostCheckResult = { ok: false, reason: 'blocked' }
+const RULE_BLOCKED: UrlRuleResult = { ok: false }
 const UNRESOLVED: HostCheckResult = { ok: false, reason: 'unresolved' }
 
 function parseUrl(input: string | URL): URL | null {
@@ -73,6 +88,31 @@ function hasBlockedSuffix(hostname: string): boolean {
 }
 
 /**
+ * DNS 없이 판정할 수 있는 규칙만 본다 — S2(프로토콜·userinfo·포트·호스트 이름) + 숫자 IP 면 S1.
+ * 이름 호스트가 어느 주소로 풀리는지는 보지 않는다. 서버가 접속할 때는 반드시 `checkHost`(S3 포함)를 쓴다.
+ */
+export function checkUrlRules(input: string | URL): UrlRuleResult {
+  const url = parseUrl(input)
+  if (url === null) return RULE_BLOCKED
+  if (!ALLOWED_PROTOCOLS.has(url.protocol)) return RULE_BLOCKED
+  if (url.username !== '' || url.password !== '') return RULE_BLOCKED
+  if (!ALLOWED_PORTS.has(url.port)) return RULE_BLOCKED
+
+  const hostname = normalizeHostname(url.hostname)
+  if (hostname === null) return RULE_BLOCKED
+
+  // 숫자 IP 는 DNS 를 거치지 않고 바로 판정한다
+  const version = isIP(hostname)
+  if (version !== 0) {
+    if (isBlockedIp(hostname)) return RULE_BLOCKED
+    return { ok: true, url, hostname, ipFamily: version === 4 ? 4 : 6 }
+  }
+
+  if (hasBlockedSuffix(hostname)) return RULE_BLOCKED
+  return { ok: true, url, hostname, ipFamily: null }
+}
+
+/**
  * URL 이 safe-fetch 정책을 통과하는지 검사하고, 통과하면 접속할 주소 목록을 돌려준다.
  * throw 하지 않는다 — lookup 실패도 결과(`unresolved`)로 돌려준다.
  */
@@ -80,23 +120,13 @@ export async function checkHost(
   input: string | URL,
   deps: { lookup?: HostLookup } = {},
 ): Promise<HostCheckResult> {
-  const url = parseUrl(input)
-  if (url === null) return BLOCKED
-  if (!ALLOWED_PROTOCOLS.has(url.protocol)) return BLOCKED
-  if (url.username !== '' || url.password !== '') return BLOCKED
-  if (!ALLOWED_PORTS.has(url.port)) return BLOCKED
-
-  const hostname = normalizeHostname(url.hostname)
-  if (hostname === null) return BLOCKED
-
-  // 숫자 IP 는 DNS 를 거치지 않고 바로 판정한다
-  const version = isIP(hostname)
-  if (version !== 0) {
-    if (isBlockedIp(hostname)) return BLOCKED
-    return { ok: true, url, addresses: [{ address: hostname, family: version === 4 ? 4 : 6 }] }
+  const rules = checkUrlRules(input)
+  if (!rules.ok) return BLOCKED
+  const { url, hostname, ipFamily } = rules
+  // 숫자 IP 는 이미 판정이 끝났다 — 그 주소 하나로 접속한다
+  if (ipFamily !== null) {
+    return { ok: true, url, addresses: [{ address: hostname, family: ipFamily }] }
   }
-
-  if (hasBlockedSuffix(hostname)) return BLOCKED
 
   const lookup = deps.lookup ?? systemLookup
   let resolved: ReadonlyArray<{ address: string; family: number }>

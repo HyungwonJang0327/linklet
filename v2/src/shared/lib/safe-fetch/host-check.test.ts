@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { checkHost, type HostLookup } from './host-check'
+import { checkHost, checkUrlRules, type HostLookup } from './host-check'
 
 // decisions/link-preview.md 안건 1 S2·S3. lookup 을 주입해 네트워크 없이 돈다.
 
@@ -184,5 +184,46 @@ describe('checkHost — 기본 lookup', () => {
   it('lookup 을 주입하지 않아도 숫자 IP 는 판정한다 (DNS 를 쓰지 않는 경로)', async () => {
     expect(await checkHost('http://127.0.0.1/')).toEqual(BLOCKED)
     expect((await checkHost('http://93.184.216.34/')).ok).toBe(true)
+  })
+})
+
+describe('checkUrlRules — DNS 없는 규칙만 (S2 + 숫자 IP 는 S1)', () => {
+  it.each([
+    ['URL 이 아님', 'not a url'],
+    ['data', 'data:image/png;base64,AAAA'],
+    ['userinfo', 'https://user:pass@example.com/a.jpg'],
+    ['userinfo 로 호스트 위장', 'http://example.com@127.0.0.1/'],
+    ['포트 8080', 'https://example.com:8080/a.jpg'],
+    ['localhost 하위 이름', 'http://app.localhost/a.jpg'],
+    ['.internal', 'http://metadata.google.internal/'],
+    ['빈 라벨', 'http://example..com/'],
+    ['사설 IPv4', 'http://192.168.0.1/a.png'],
+    ['16진 루프백', 'http://0x7f000001/'],
+    ['IPv6 링크로컬', 'http://[fe80::1]/'],
+  ])('%s → 막는다', (_name, input) => {
+    expect(checkUrlRules(input)).toEqual({ ok: false })
+  })
+
+  it('이름 호스트는 DNS 를 묻지 않고 통과시킨다 — 후행 점을 뗀 이름, ipFamily null', () => {
+    const result = checkUrlRules('https://cdn.example.com./img/a.jpg')
+    expect(result).toMatchObject({ ok: true, hostname: 'cdn.example.com', ipFamily: null })
+  })
+
+  it('공개 숫자 IP 는 통과, IPv6 는 대괄호 없이', () => {
+    expect(checkUrlRules('http://93.184.216.34/a.jpg')).toMatchObject({
+      ok: true,
+      hostname: '93.184.216.34',
+      ipFamily: 4,
+    })
+    expect(checkUrlRules('http://[2606:4700:4700::1111]/a.jpg')).toMatchObject({
+      ok: true,
+      hostname: '2606:4700:4700::1111',
+      ipFamily: 6,
+    })
+  })
+
+  it('URL 객체를 받으면 같은 객체를 돌려준다', () => {
+    const url = new URL('https://example.com/a.jpg')
+    expect(checkUrlRules(url)).toMatchObject({ ok: true, url })
   })
 })
