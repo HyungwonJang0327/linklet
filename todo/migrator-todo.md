@@ -122,3 +122,31 @@
 - [ ] (Phase 4 아이템 폼 때, 2026-12-13 리뷰 Info) `features/link-preview/index.ts` 가 서버 전용 함수(`getLinkPreview`)와 스키마를 함께 export — 클라이언트 폼이 index 로 `linkPreviewInputSchema` 를 값 import 하면 server-only 로 빌드가 깨진다. `features/auth` 와 같은 분리 패턴을 그때 정한다
 - [ ] (Phase 4 productUrl 규칙 때, 2026-12-13 리뷰 Info) P13 대체 주소의 모양이 다르다 — 평소 `url` 은 정규화된 `href`(퍼센트 인코딩·퓨니코드), 최종 주소가 2048 자를 넘어 입력 주소로 돌아가면 trim 만 한 원문(유니코드 그대로). 저장·표시 규칙을 정할 때 같이 본다
 - [ ] (낮음, 2026-12-13 리뷰 Info) `safe-fetch/index.ts` 리다이렉트 hop 의 `response.close()` 가 reject 하면 전체 결과가 `upstream` 이 된다 — 마지막 응답만 `.catch` 로 감쌌다. 영향 작음, safe-fetch 를 다시 만질 때 같이
+
+
+## Phase 4 — 핵심 흐름 서버 (F13–F17·F19–F22·F39)
+
+메인 담당은 서버만 — 화면·훅·`shared/ui` 는 사용자(`user-todo.md` Phase 4). 위에서부터 순서대로, 첫 항목(결정)이 끝나기 전에는 코드를 쓰지 않는다.
+API 하나마다 **스키마·DTO → 저장소·서비스 → Route Handler + 명세 항목(`src/openapi/document.ts`, `pnpm openapi`) → 통합 테스트(Docker Postgres)** 를 서로 되돌릴 수 있는 커밋으로 나눈다.
+권한은 authorization P2 의 다섯 함수만, 타인 리소스 응답은 P5(비로그인 401 · 타인 비공개 404 · 타인 공개 403), 관리자는 삭제만(P3).
+공개 응답(공유 페이지 `/w/{shareId}`)은 Phase 5. 서버가 끝날 때마다 보고에 엔드포인트·에러 코드·DTO 타입·Server Component 용 서비스 함수를 적는다(화면 연결용).
+기존 코드: `app/api/wishlists/**`·`app/api/items/**`(동결, 읽기만) — 기존 `productLinks` 일괄 생성(최대 10, M2 상한 우회)·`toggle-complete`·`reorder` 동사 경로는 이어가지 않는다(url-design).
+
+- [ ] 결정 — `decisions/wishlist.md` 신설(메인 /decide, 사용자 선택). 안건 5건
+  1. **입력 규칙**: 위시리스트 `title` 길이(시안 30자 / 기존 2~100), `description`(기존 500), `category` 3종·`null`(category.md). 아이템 `title`(미리보기 실패 시 사용자가 적는 값 — 상한을 link-preview P13 의 200 과 같게), `description` 1000, `siteName` 100, `productUrl`(`httpUrl` 2048 + 아래 "P13 대체 주소 모양" 항목), `imageUrl`(아래 M-3 항목 — `httpUrl` + `checkUrlRules`), `price`·`currency`(Decimal 문자열·ISO 4217, data-model D5). 길이는 코드 포인트 기준(link-preview DTO 와 같게)
+  2. **생성 요청 모양**(F14 시안 2/3 "이 상품 담고 만들기"): `POST /api/wishlists` 에 선택 `item` 1개를 같은 트랜잭션으로 / 생성 뒤 `POST .../items` 를 따로(아이템 실패 시 빈 위시리스트가 남는다). `isPublic` 을 생성 입력으로 받는지(시안은 묻지 않음 — 기본 true, F15). 생성 응답 상태(201 / 200 — api-response 에 없음)
+  3. **남용 방지 상한 경쟁 조건**(F39 — 위시리스트 20·위시리스트당 아이템 100, Q7): 트랜잭션 + 부모 행 잠금(`SELECT … FOR UPDATE` — 위시리스트 수는 `users` 행, 아이템 수는 `wishlists` 행) / Postgres advisory lock / SERIALIZABLE + 재시도. 초과 응답 422 `LIMIT_REACHED` 의 `details` 에 무엇이 찼는지 넣을지. 상수 위치(`features/wishlist/limits.ts` 한 곳)
+  4. **응답 DTO**: 목록(시안 `wishlists-states.html` — 카테고리 칩·제목·아이템 수·수정 시각·비공개 자물쇠·링크 복사 → `id·title·category·isPublic·shareId·itemCount·updatedAt`)과 정렬(최근 수정순 / 생성순), 상세(위시리스트 + 아이템 전부 `position` 순 — R2 상한이라 페이지 없음), 아이템 DTO. 아이템 변경이 위시리스트 `updatedAt`(목록의 "수정 시각")을 올리는지
+  5. **아이템 API 모양**: 일괄 삭제(url-design 표에 없음 — `DELETE /api/wishlists/{id}/items` + body `{ itemIds }` / `POST /api/wishlists/{id}/item-deletions` / 클라이언트가 한 개씩 반복), 순서 변경 `PUT .../items/order` 의 `itemIds` 가 **현재 아이템 전체와 정확히 같아야** 하는지(누락·중복·타인 아이템 → 400 / 404), 새 아이템 `position`(맨 끝 / 맨 앞), 경로 `{id}` 가 UUID 형식이 아니면 404 / 400
+  - 완료 조건: `decisions/wishlist.md`(결정/이유/기각/확장/결정일) + `decisions/README.md` 행 + `url-design.md` API 표(일괄 삭제) + `api-response.md`(생성 상태 코드) + `planning.md` 한 줄 / 커밋: 파일별 분리
+- [ ] 결정 — 쓰기 API 방어선(security-reviewer-todo Phase 3 L-5 "Phase 4 첫 쓰기 API 전"): `createHandler` 에 Origin(·`Sec-Fetch-Site`) 검사를 넣을지 — 세션 쿠키 `SameSite=Lax` 만으로 충분한지, 넣으면 Better Auth `trustedOrigins` 와 같은 목록을 쓸지, Origin 없는 요청(서버 간·curl) 처리. 기록은 `error-handling.md` 또는 `authorization.md` / 넣기로 하면 커밋: `feat(api): 쓰기 요청 Origin 검사` + 단위(다른 출처 403, 같은 출처 통과)
+- [ ] 기능 폴더 `features/wishlist/` — `schema.ts` 입력(결정 1·2), `dto.ts` 응답 Zod(`z.meta({ id })` — 명세서 공통 스키마), `limits.ts`(결정 3), `index.ts` 는 클라이언트가 값 import 해도 되는 것만(아래 link-preview index 분리 항목과 같은 패턴으로 먼저 정한다). 카테고리 값 목록은 Prisma enum 과 같은지 테스트로 고정 / 단위: 입력 경계값, DTO ↔ `z.infer` 타입 / 커밋: `feat(wishlist): 입력 스키마` · `feat(wishlist): 응답 DTO` · `feat(wishlist): 남용 방지 상한 상수` / FEATURES: F14·F16·F39
+- [ ] 저장소 — `features/wishlist/server/repository.ts`: 소유자 목록(아이템 수), 단건(아이템 `position` 순), 생성·수정·삭제, 상한 잠금 조회(결정 3). **select 명시** — `user` 관계를 붙이지 않는다(함정 3) / 통합: 정렬·아이템 수·cascade 삭제 / 커밋: `feat(wishlist): 저장소 — 위시리스트 조회·쓰기`
+- [ ] F13 `GET /api/wishlists` — 서비스 `listMyWishlists(requester)`(`requireUser`, 본인 것만) + route + 명세 / 통합: 비로그인 401, 남의 것 안 보임, 0개면 `{ data: [], nextCursor: null }` / 커밋: `feat(wishlist): 내 위시리스트 목록 서비스` · `feat(api): GET /api/wishlists` / FEATURES: F13 이식 중(E2E 4상태는 화면 뒤)
+- [ ] F14·F15·F16·F39 `POST /api/wishlists` — `createWishlist(requester, input)`: 트랜잭션 안에서 상한 검사(결정 3) + 선택 첫 아이템(결정 2), `isPublic` 기본 true, `category` 생략 → `null` / 통합: 20번째 성공·21번째 422 `LIMIT_REACHED`, 첫 아이템 `imageUrl` 내부 주소 400, 응답에 `shareId`(경로 접두사 없음 — 함정 1) / 커밋: 서비스·API 2개 / FEATURES: F14·F15·F16·F39
+- [ ] F17 `GET·PATCH·DELETE /api/wishlists/{id}` — 조회 `requireOwner`(편집 화면용 — 타인은 P5), 수정 `requireOwner`(`title`·`description`·`category`·`isPublic` 부분 수정), 삭제 `requireOwnerOrAdmin` → 204 / 통합: P5 표, 관리자 수정 403·삭제 204, 비공개 전환 저장 / 커밋: 조회·수정·삭제 각각(서비스 + API) / FEATURES: F15·F17
+- [ ] F19 `POST /api/wishlists/{id}/items` — `requireOwner`, 상한 100(결정 3), `position`(결정 5), 클라이언트가 보낸 미리보기 값을 서버 검사 후 저장(서버가 다시 가져오지 않는다 — 결정 1 에서 확인), `imageUrl` 서버 검사는 아래 M-3 항목과 한 작업 / 통합: 100번째 성공·101번째 422, 타인 위시리스트(P5), http(s) 외 scheme 400(FEATURES F19 단위) / 커밋: 서비스·API / FEATURES: F19
+- [ ] F21 `PATCH·DELETE /api/items/{id}` — 아이템 → 위시리스트 소유자 판정을 서비스 한 곳에서(M1), `{ isReceived }` 포함 부분 수정, 삭제 204(관리자 삭제 P3) / 통합: 타인 아이템 수정·삭제 거부 / 커밋: 수정·삭제 각각 / FEATURES: F21
+- [ ] F21 일괄 삭제 — 결정 5 의 모양. 다른 위시리스트 아이템이 하나라도 섞이면 **전체 거부**(부분 삭제 없음), 트랜잭션 / 통합 / 커밋: `feat(api): 아이템 일괄 삭제` / FEATURES: F21
+- [ ] F22 `PUT /api/wishlists/{id}/items/order` — 트랜잭션으로 `position` 일괄 갱신, 결정 5 검증 / 통합: 타인 아이템 ID 포함 거부(FEATURES F22 동등성 확인 방법), 누락·중복 거부, 동시 추가와 겹칠 때 / 커밋: 서비스·API / FEATURES: F22
+- [ ] F20 이미지 업로드 — 결정 `decisions/image-upload.md` 선행(/decide) + 사용자 R2 준비(user-todo). 안건: 범위(아이템 이미지 직접 업로드 · 아바타(FEATURES F20 수동 확인) · 미리보기 `imageUrl` 을 R2 로 복사할지 — link-preview 확장 지점 `safeFetchBytes`), 업로드 경로(서버 경유 — Vercel 함수 요청 본문 상한 / presigned PUT 으로 브라우저 직접), SDK(`@aws-sdk/client-s3` / 더 작은 서명 라이브러리 — dependencies.md), 허용 MIME·매직바이트·크기(SVG 금지 M20, 확장자는 파일명에서 취하지 않는다), 환경별 키 접두사(`VERCEL_ENV` — 프리뷰가 운영 폴더에 올리던 결함), 객체 키 규칙, 아이템·위시리스트 삭제 시 객체 정리. 구현 커밋은 결정 뒤 세분화 / FEATURES: F20
