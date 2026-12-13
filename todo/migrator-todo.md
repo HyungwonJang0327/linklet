@@ -66,7 +66,7 @@
   - 완료 조건: E2E / 커밋: `feat(i18n): 언어 경로 리다이렉트 proxy` / FEATURES: F05
 - [x] `not-found`·`error`·`global-error` (2026-11-19, `331b229`~`20c6a86` 8커밋 — 사용자 결정: `globalNotFound` 플래그 + env 가드 E2E 라우트. 사전 키 5개, `EmptyState`·`MultilingualLines`, `[locale]/not-found`(root-params)·`[locale]/error`(`retry()`), `global-error`·`global-not-found`(세 언어 고정), `dynamicParams=false`, `LINKLET_E2E`, E2E 11건·전체 25/25. 실측: 매치 안 되는 URL 은 `/{locale}/…` 포함 전부 global-not-found — E4 기록) — 앱 테마·i18n, 다시 시도 버튼. 결정 포함(F03 메모 2026-11-18): 전역 404 가 Next 기본 화면(`/xx`·root 밖 경로) → `global-not-found`(16.3 실험 플래그 `experimental.globalNotFound`) 채택 여부, `[locale]/layout.tsx` 에 `dynamicParams = false` 를 둬 `/xx` 를 layout 실행 없이 404 로 보낼지
   - 완료 조건: E2E — 없는 경로 → 앱 404, 렌더 에러 → 에러 경계 / 커밋: `feat(ui): 404·에러 경계 화면` / FEATURES: F06
-- [ ] (낮음) `EmptyState` heading 레벨 prop — 지금 `<h1>` 고정이라 목록 안 "비어 있음" 상태(F13)에서 쓰려면 `as`/`headingLevel` 필요(2026-11-19 migrator 발견) / 커밋: `refactor(ui): EmptyState heading 레벨 prop`
+- [x] (2026-12-13 사용자 담당으로 이관 → user-todo Phase 4 — 사용자: "프론트 쪽 코드는 나한테 넘기고") (낮음) `EmptyState` heading 레벨 prop — 지금 `<h1>` 고정이라 목록 안 "비어 있음" 상태(F13)에서 쓰려면 `as`/`headingLevel` 필요(2026-11-19 migrator 발견) / 커밋: `refactor(ui): EmptyState heading 레벨 prop`
 - [x] Sentry 연결 (`@sentry/nextjs`, 개인정보 제거 `beforeSend`) (2026-11-23, `e16364a`~`0a54cf6` 7커밋 — deps·`shared/lib/sentry-scrub`(dataCollection 끔·Console/RequestData/BrowserTracing 제거·beforeSend/beforeBreadcrumb redact, 단위 13건)·초기화 3파일+`onRequestError`+`withSentryConfig`·`logger.unexpected()` 전송·에러 경계 `captureException`·E2E 서버 DSN 비움. 수동 확인: 3003 운영 빌드 `/ko/e2e/throw` → Sentry Issues 수신(사용자 알림 확인). 결정 변경 확정: 트레이싱 끔, DSN optional 유지 — error-handling E5) — 사용자: DSN 발급 선행. 포함: `[locale]/error.tsx`·`global-error.tsx` 의 클라이언트 전송 지점(지금은 로그 없음, 의도 — 2026-11-19)
   - 완료 조건: 로컬에서 테스트 에러 전송 확인(수동), 이벤트에 이메일·쿠키 없음 / 커밋: `feat(config): Sentry 에러 모니터링 연결` / FEATURES: F06
 
@@ -80,7 +80,7 @@
   - 완료 조건: typecheck·lint, env 테스트(29건) / 커밋: `feat(auth): Better Auth 인스턴스 …` / FEATURES: F08
 - [x] F08 로그인·로그아웃 화면 (2026-11-23, `0459160`·`198973b`·`fa700e1`·`6489a12` + E2E — `features/auth`(authClient·getSession(headers)·GoogleSignInButton·AuthMenu), `/{locale}/(public)/login`(시안 landing.html, ?error=1 안내), Topbar actions 슬롯에 AuthMenu(클라이언트 useSession — 로그인 링크/로그아웃 버튼), 사전 키 login.*·auth.* 세 언어, 클라이언트 번들 +14.5 KB gzip)
   - 완료 조건: E2E 로그인 페이지 세 언어·?error·Topbar 링크·/api/auth/ok·get-session null(7건) / 수동(사용자): 실제 Google 로그인·로그아웃 — 2026-11-23 확인 → FEATURES F08 동등성 확인 / FEATURES: F08
-- [ ] F08 후속 — 로그인 뒤 이동 `/{locale}` → `/{locale}/wishlists` (F13 목록 화면이 생길 때. `features/auth/components/google-sign-in-button.tsx` callbackURL 한 줄) / 커밋: `feat(auth): 로그인 뒤 위시리스트 목록으로`
+- [x] (2026-12-13 사용자 담당으로 이관 → user-todo Phase 4) F08 후속 — 로그인 뒤 이동 `/{locale}` → `/{locale}/wishlists` (F13 목록 화면이 생길 때. `features/auth/components/google-sign-in-button.tsx` callbackURL 한 줄) / 커밋: `feat(auth): 로그인 뒤 위시리스트 목록으로`
 - [ ] F08 후속 — 로그인 페이지 이용약관·개인정보 처리방침 줄(시안) — 그 페이지가 생길 때 / 커밋: `feat(auth): 로그인 페이지 약관 안내`
 - [x] F10 권한 판정 계층 (2026-11-23, `443bb85`·`302cfe8` — `features/auth/server/authorization.ts`: Requester(anonymous/user+role)·toRequester(차단·기한 판정)·requireUser/requireAdmin/requireOwner/requireOwnerOrAdmin·canView, index 로 export. 판정표 단위 24건. 결정 `decisions/authorization.md` P1~P6)
   - 완료 조건: 판정표 단위 테스트 통과 / FEATURES: F10 동등성 확인
@@ -147,6 +147,6 @@ API 하나마다 **스키마·DTO → 저장소·서비스 → Route Handler + �
 - [ ] F17 `GET·PATCH·DELETE /api/wishlists/{id}` — 조회 `requireOwner`(편집 화면용 — 타인은 P5), 수정 `requireOwner`(`title`·`description`·`category`·`isPublic` 부분 수정), 삭제 `requireOwnerOrAdmin` → 204 / 통합: P5 표, 관리자 수정 403·삭제 204, 비공개 전환 저장 / 커밋: 조회·수정·삭제 각각(서비스 + API) / FEATURES: F15·F17
 - [ ] F19 `POST /api/wishlists/{id}/items` — `requireOwner`, 상한 100(결정 3), `position`(결정 5), 클라이언트가 보낸 미리보기 값을 서버 검사 후 저장(서버가 다시 가져오지 않는다 — 결정 1 에서 확인), `imageUrl` 서버 검사는 아래 M-3 항목과 한 작업 / 통합: 100번째 성공·101번째 422, 타인 위시리스트(P5), http(s) 외 scheme 400(FEATURES F19 단위) / 커밋: 서비스·API / FEATURES: F19
 - [ ] F21 `PATCH·DELETE /api/items/{id}` — 아이템 → 위시리스트 소유자 판정을 서비스 한 곳에서(M1), `{ isReceived }` 포함 부분 수정, 삭제 204(관리자 삭제 P3) / 통합: 타인 아이템 수정·삭제 거부 / 커밋: 수정·삭제 각각 / FEATURES: F21
-- [ ] F21 일괄 삭제 — 결정 5 의 모양. 다른 위시리스트 아이템이 하나라도 섞이면 **전체 거부**(부분 삭제 없음), 트랜잭션 / 통합 / 커밋: `feat(api): 아이템 일괄 삭제` / FEATURES: F21
+- [ ] F21 일괄 삭제 — W16: 없는 id 무시, 소유자의 다른 위시리스트 아이템 무시, 타인 아이템이 하나라도 섞이면 409 전부 거부, 트랜잭션 / 통합: 세 경우 + 관리자 / 커밋: `feat(api): 아이템 일괄 삭제` / FEATURES: F21
 - [ ] F22 `PUT /api/wishlists/{id}/items/order` — 트랜잭션으로 `position` 일괄 갱신, 결정 5 검증 / 통합: 타인 아이템 ID 포함 거부(FEATURES F22 동등성 확인 방법), 누락·중복 거부, 동시 추가와 겹칠 때 / 커밋: 서비스·API / FEATURES: F22
 - [ ] F20 이미지 업로드 — 결정 `decisions/image-upload.md` 선행(/decide) + 사용자 R2 준비(user-todo). 안건: 범위(아이템 이미지 직접 업로드 · 아바타(FEATURES F20 수동 확인) · 미리보기 `imageUrl` 을 R2 로 복사할지 — link-preview 확장 지점 `safeFetchBytes`), 업로드 경로(서버 경유 — Vercel 함수 요청 본문 상한 / presigned PUT 으로 브라우저 직접), SDK(`@aws-sdk/client-s3` / 더 작은 서명 라이브러리 — dependencies.md), 허용 MIME·매직바이트·크기(SVG 금지 M20, 확장자는 파일명에서 취하지 않는다), 환경별 키 접두사(`VERCEL_ENV` — 프리뷰가 운영 폴더에 올리던 결함), 객체 키 규칙, 아이템·위시리스트 삭제 시 객체 정리. 구현 커밋은 결정 뒤 세분화 / FEATURES: F20
