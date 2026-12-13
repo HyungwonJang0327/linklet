@@ -1,6 +1,8 @@
 import { load } from 'cheerio'
 import { describe, expect, it } from 'vitest'
 
+import { HTTP_URL_MAX } from '@/shared/lib/validation'
+
 import { extractImageUrl } from './image'
 
 // fixture 는 전부 https 페이지다 — http 페이지와 쓸 수 없는 후보는 여기서 본다(decisions/link-preview.md P10).
@@ -64,6 +66,66 @@ describe('extractImageUrl — 쓸 수 없는 후보는 건너뛴다 (P10)', () =
   it('쓸 수 있는 후보가 하나도 없으면 undefined', () => {
     expect(image(og('data:image/png;base64,AAAA'), HTTPS_PAGE)).toBeUndefined()
     expect(image('<p>이미지 없음</p>', HTTPS_PAGE)).toBeUndefined()
+  })
+})
+
+describe('extractImageUrl — 브라우저가 요청할 수 없게 할 주소는 건너뛴다 (P10 보강)', () => {
+  const withFallback = (bad: string) =>
+    `${og(bad)}<meta name="twitter:image" content="/img/fallback.jpg">`
+
+  it.each([
+    ['userinfo', 'https://user:pass@cdn.example.com/a.jpg'],
+    ['userinfo 로 호스트 위장', 'http://cdn.example.com@127.0.0.1/a.jpg'],
+    ['프로토콜 상대 + userinfo', '//user@cdn.example.com/a.jpg'],
+    ['비표준 포트', 'https://cdn.example.com:8080/a.jpg'],
+    ['localhost', 'http://localhost/a.jpg'],
+    ['.internal', 'http://metadata.google.internal/a.jpg'],
+    ['사설 IPv4', 'http://192.168.0.1/a.png'],
+    ['클라우드 메타데이터', 'http://169.254.169.254/latest/meta-data/'],
+    ['10진 정수 루프백', 'http://2130706433/a.png'],
+    ['IPv6 루프백', 'http://[::1]/a.png'],
+    ['IPv4-mapped IPv6', 'http://[::ffff:10.0.0.1]/a.png'],
+  ])('%s → 다음 후보(twitter:image)', (_name, bad) => {
+    expect(image(withFallback(bad), HTTPS_PAGE)).toBe('https://shop.example.com/img/fallback.jpg')
+  })
+
+  it('상품 셀렉터 후보도 같은 규칙 — 내부 IP 면 다음 셀렉터를 본다', () => {
+    const html =
+      '<img class="product-image" src="http://10.0.0.5/a.jpg">' +
+      '<div class="product-img"><img src="/img/second.jpg"></div>'
+    expect(image(html, HTTPS_PAGE)).toBe('https://shop.example.com/img/second.jpg')
+  })
+
+  it('공개 숫자 IP·이름 호스트는 DNS 를 묻지 않고 그대로 쓴다', () => {
+    expect(image(og('http://93.184.216.34/a.jpg'), HTTPS_PAGE)).toBe('http://93.184.216.34/a.jpg')
+    expect(image(og('https://cdn.example.com:443/a.jpg'), HTTPS_PAGE)).toBe(
+      'https://cdn.example.com/a.jpg',
+    )
+  })
+
+  describe('길이 상한 HTTP_URL_MAX', () => {
+    const base = 'https://cdn.example.com/'
+    const urlOfLength = (length: number) => base + 'a'.repeat(length - base.length)
+
+    it('해석한 URL 이 정확히 상한이면 쓴다', () => {
+      const url = urlOfLength(HTTP_URL_MAX)
+      expect(image(og(url), HTTPS_PAGE)).toBe(url)
+    })
+
+    it('상한을 1 넘으면 다음 후보', () => {
+      expect(image(withFallback(urlOfLength(HTTP_URL_MAX + 1)), HTTPS_PAGE)).toBe(
+        'https://shop.example.com/img/fallback.jpg',
+      )
+    })
+
+    it('상대 경로는 해석한 뒤 길이를 잰다', () => {
+      // 후보 자체는 상한 안이지만 페이지 URL 과 합치면 넘는다
+      const relative = 'a'.repeat(HTTP_URL_MAX - 10)
+      expect(relative.length).toBeLessThanOrEqual(HTTP_URL_MAX)
+      expect(image(withFallback(relative), HTTPS_PAGE)).toBe(
+        'https://shop.example.com/img/fallback.jpg',
+      )
+    })
   })
 })
 

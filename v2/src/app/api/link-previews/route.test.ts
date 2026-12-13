@@ -24,7 +24,11 @@ vi.mock('@/features/auth', async () => ({
   getRequester,
 }))
 
-vi.mock('@/shared/lib/safe-fetch', () => ({ safeFetchHtml }))
+// 네트워크로 나가는 safeFetchHtml 만 바꾼다 — 파서가 쓰는 URL 규칙(checkUrlRules)은 실제 것
+vi.mock('@/shared/lib/safe-fetch', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  safeFetchHtml,
+}))
 
 vi.mock('@/server/rate-limiter', () => ({ postgresRateLimiter: { consume } }))
 
