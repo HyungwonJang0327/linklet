@@ -42,12 +42,13 @@ v2/
 │  │  ├─ i18n/
 │  │  └─ config/env.ts          # Zod 환경변수 스키마 (부팅 검증)
 │  ├─ server/                   # 서버 전용 인프라: db.ts · auth.ts · storage.ts
+│  ├─ openapi/                  # API 명세서 조립(api-spec) — app 과 같은 층, 테스트에서만 실행
 │  └─ proxy.ts
 ├─ prisma/  schema.prisma · migrations/ · seed.ts
 └─ e2e/                         # Playwright
 ```
 
-의존 방향: `app → features → shared`, `features/*/server → server`. 역방향 금지. 기능끼리는 `index.ts` 공개 API로만.
+의존 방향: `app → features → shared`, `features/*/server → server`. 역방향 금지. `openapi/` 는 `app` 과 같은 층(모든 기능의 요청·응답 스키마를 모은다, `features` 는 `index.ts` 로만) — 앱 런타임 코드는 `openapi/` 를 import 하지 않는다. 기능끼리는 `index.ts` 공개 API로만.
 
 ## 이유
 
@@ -77,3 +78,4 @@ v2/
 
 - 2026-09-27 최초 결정 (사용자: 전부 추천대로)
 - 2026-11-18 A6 root layout = `[locale]` (사용자: 추천안)
+- 2026-12-13 `src/openapi/` 추가 — API 명세서 조립 모듈(api-spec D1). `server/` 에 두면 `server → features` 역방향이 되어 `app` 과 같은 층으로 둔다
