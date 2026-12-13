@@ -39,15 +39,24 @@ export function toCurrencyCode(value: string): string | null {
   return SYMBOL_CURRENCIES.get(trimmed) ?? null
 }
 
+/** 쉼표 천 단위 묶음 — 세 자리(`1,299,000`) 또는 인도식(`1,29,999`) */
+const THOUSANDS_COMMA = /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})$/
+/** 점 천 단위 묶음 — 세 자리(`1.299.000`) */
+const THOUSANDS_DOT = /^\d{1,3}(?:\.\d{3})+$/
+
 /** 숫자·쉼표·점으로 된 조각을 10진 문자열로. `integer` 와 `fraction` 을 정한 뒤 조립한다 */
 function splitAmount(token: string): { integer: string; fraction: string } | null {
   const lastComma = token.lastIndexOf(',')
   const lastDot = token.lastIndexOf('.')
 
-  // 둘 다 있으면 뒤에 오는 것이 소수점 — `1,299.50`(영미식)·`1.299,50`(유럽식)
+  // 둘 다 있으면 뒤에 오는 것이 소수점 — `1,299.50`(영미식)·`1.299,50`(유럽식).
+  // 소수점 앞은 반대쪽 구분자의 천 단위 묶음만 — `1,299.50.25`·`1,2.3,4` 는 다른 숫자가 붙은 것이라 null(P1)
   if (lastComma !== -1 && lastDot !== -1) {
     const decimalAt = Math.max(lastComma, lastDot)
-    return { integer: token.slice(0, decimalAt), fraction: token.slice(decimalAt + 1) }
+    const integer = token.slice(0, decimalAt)
+    const grouping = lastComma > lastDot ? THOUSANDS_DOT : THOUSANDS_COMMA
+    if (!grouping.test(integer)) return null
+    return { integer, fraction: token.slice(decimalAt + 1) }
   }
 
   if (lastComma !== -1) {
@@ -103,7 +112,7 @@ function endWithoutSeparators(text: string): number {
 
 /**
  * 숫자 표기 하나를 천 단위 구분자가 없는 10진 문자열로.
- * 읽을 수 없거나(숫자 없음·구분자 뒤섞임) 저장 범위를 넘으면 null.
+ * 읽을 수 없거나(숫자 없음·천 단위 묶음이 아닌 구분자 뒤섞임) 저장 범위를 넘으면 null.
  */
 export function normalizeAmount(value: string): string | null {
   const trimmed = value.trim()
