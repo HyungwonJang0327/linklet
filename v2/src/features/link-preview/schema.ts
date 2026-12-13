@@ -8,7 +8,10 @@ import { httpUrl } from '@/shared/lib/validation'
 /** `POST /api/link-previews` 요청 본문 */
 export const linkPreviewInputSchema = z.object({
   /** 미리보기를 만들 상품 링크 — http(s), 앞뒤 공백 제거, 길이 상한(shared/lib/validation `httpUrl`) */
-  url: httpUrl,
+  url: httpUrl.check(
+    // API 명세서용 설명 — `http(s)` 만 허용하는 규칙은 JSON Schema 로 표현되지 않는다(decisions/api-spec.md)
+    z.meta({ description: '상품 링크 — http(s) 만, 앞뒤 공백 제거, 최대 2048 자' }),
+  ),
 })
 
 export type LinkPreviewInput = z.infer<typeof linkPreviewInputSchema>
