@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { LINK_PREVIEW_TEXT_MAX } from '../../schema'
+
 import { parseLinkPreview } from './index'
 
 // fixture 가 다루지 않는 갈래만 여기서 본다. 사이트별 추출 결과는 parser.fixtures.test.ts.
@@ -238,5 +240,40 @@ describe('parseLinkPreview — microdata 통화 (P12)', () => {
   it('itemprop 이 아닌 셀렉터 가격에는 쓰지 않는다', () => {
     const html = '<div class="price">29,900</div><meta itemprop="priceCurrency" content="KRW">'
     expect(priceOf(html)).toEqual({ price: '29900', currency: undefined })
+  })
+})
+
+describe('parseLinkPreview — 텍스트 길이 상한 (P13)', () => {
+  const meta = (property: string, content: string) =>
+    `<meta property="${property}" content="${content}">`
+
+  it('2 MB 제목·설명·사이트명도 상한까지만', () => {
+    const huge = '가'.repeat(2 * 1024 * 1024)
+    const result = parseLinkPreview(
+      page(meta('og:title', huge) + meta('og:description', huge) + meta('og:site_name', huge)),
+      URL,
+    )
+    expect(result.title).toBe('가'.repeat(LINK_PREVIEW_TEXT_MAX.title))
+    expect(result.description).toBe('가'.repeat(LINK_PREVIEW_TEXT_MAX.description))
+    expect(result.siteName).toBe('가'.repeat(LINK_PREVIEW_TEXT_MAX.siteName))
+  })
+
+  it('정확히 상한이면 그대로', () => {
+    const title = 'a'.repeat(LINK_PREVIEW_TEXT_MAX.title)
+    expect(parseLinkPreview(page(meta('og:title', title)), URL).title).toBe(title)
+  })
+
+  it('공백 정리 뒤 길이로 잰다', () => {
+    // 정리 전에는 상한을 넘지만 연속 공백이 하나로 줄면 상한 안
+    const title = `${'a'.repeat(100)}${' '.repeat(500)}${'b'.repeat(99)}`
+    expect(parseLinkPreview(page(meta('og:title', title)), URL).title).toBe(
+      `${'a'.repeat(100)} ${'b'.repeat(99)}`,
+    )
+  })
+
+  it('호스트명으로 채운 사이트명도 상한을 받는다', () => {
+    const longHost = `https://${'a'.repeat(60)}.${'b'.repeat(60)}.example.com/p`
+    const siteName = parseLinkPreview(page(''), longHost).siteName
+    expect(siteName).toHaveLength(LINK_PREVIEW_TEXT_MAX.siteName)
   })
 })

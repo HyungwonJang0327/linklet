@@ -4,7 +4,9 @@ import { loadBounded } from './bounded-load'
 import { itempropValue } from './dom'
 import { extractImageUrl } from './image'
 import { extractPrice } from './price'
-import { cleanText } from './text'
+import { LINK_PREVIEW_TEXT_MAX } from '../../schema'
+
+import { cleanText, truncateText } from './text'
 
 // URL 메타데이터 파서 — 기존 앱 `lib/services/url-metadata.ts` 의 `parseHtmlMetadata` 이식(FEATURES F18 "유지").
 // 순수 함수: HTML 문자열과 그 페이지의 URL 을 받아 제목·설명·이미지·가격·사이트명을 뽑는다. 네트워크를 모른다
@@ -63,12 +65,15 @@ export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
     new URL(url).hostname ||
     undefined
 
+  // 길이 상한(P13)은 공백 정리 뒤에 건다 — 정리로 줄어든 길이 기준
   const result: ParsedLinkPreview = { url }
-  if (title) result.title = cleanText(title)
-  if (description) result.description = cleanText(description)
+  if (title) result.title = truncateText(cleanText(title), LINK_PREVIEW_TEXT_MAX.title)
+  if (description) {
+    result.description = truncateText(cleanText(description), LINK_PREVIEW_TEXT_MAX.description)
+  }
   if (imageUrl) result.imageUrl = imageUrl
   if (price?.price) result.price = price.price
   if (price?.currency) result.currency = price.currency
-  if (siteName) result.siteName = siteName
+  if (siteName) result.siteName = truncateText(siteName, LINK_PREVIEW_TEXT_MAX.siteName)
   return result
 }

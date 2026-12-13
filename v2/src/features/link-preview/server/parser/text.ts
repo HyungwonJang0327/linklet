@@ -8,3 +8,21 @@ import 'server-only'
 export function cleanText(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
+
+/**
+ * 앞에서부터 `max` 개 코드 포인트까지만 남긴다(P13). 서로게이트 쌍(이모지 등)을 반으로 자르지 않는다.
+ * 잘랐으면 끝 공백을 뗀다. `…` 는 붙이지 않는다 — 말줄임은 화면이 한다.
+ * 입력이 커도(최대 본문 2 MB) 상한까지만 훑는다.
+ */
+export function truncateText(text: string, max: number): string {
+  // UTF-16 길이 ≥ 코드 포인트 수 — 이보다 짧으면 셀 필요가 없다
+  if (text.length <= max) return text
+  let count = 0
+  let index = 0
+  while (index < text.length) {
+    if (count === max) return text.slice(0, index).trimEnd()
+    index += (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1
+    count += 1
+  }
+  return text
+}
