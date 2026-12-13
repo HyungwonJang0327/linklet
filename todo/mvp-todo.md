@@ -80,7 +80,7 @@
 - [x] F12 요청 빈도 제한 (2026-12-12, `ddfa131` Better Auth DB 저장 + `7a5f8ac` 사용자별 429 — 동등성 확인. WAF 는 첫 배포 때) (Vercel WAF는 첫 배포 때, 코드 측은 Better Auth 내장 + 429 스키마) — Better Auth 기본은 **메모리 저장**이라 Vercel 서버리스에서 사실상 무효(인스턴스별, AUDIT M4 유형). `rateLimit.storage: 'database'` + rateLimit 테이블 마이그레이션 필수 (security-reviewer 2026-11-28 Info 7)
 - [x] `POST /api/link-previews` (로그인 필요) (2026-12-12, `508f979`)
 - [x] security-reviewer 검토 (2026-12-12, `8897d14` — Critical 0·High 1·Medium 3·Low 6. H-1 해결, 파서 메모리 증폭 해결 `128adaf`. 남은 조치는 security-reviewer-todo)
-- [ ] Phase 3 보안 지적 조치 — 이번 브랜치 범위 M-1~M-3·L-1·L-2·L6 차단 규칙 로그(사용자 결정 2026-12-12), L-3~L-6 은 해당 시점으로 미룸
+- [x] (2026-12-13 — M-1 `7d2f3ce`·`35d0833` · M-2 `4c053ce`·`af87a05`·`3b86f37` · M-3 `9fd6257`·`7a49b7f` · L-1 `4e0dcee`·`52832ca`·`b15e918` · L-2 `1352c2d` · L6 `b3dffa3`·`0c72d77`·`86c1f42`. 상세는 security-reviewer-todo) Phase 3 보안 지적 조치 — 이번 브랜치 범위 M-1~M-3·L-1·L-2·L6 차단 규칙 로그(사용자 결정 2026-12-12), L-3~L-6 은 해당 시점으로 미룸
 
 ## Phase 4 — 핵심 흐름 (F13–F17, F19–F22, F39)
 
