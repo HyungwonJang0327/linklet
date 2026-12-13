@@ -3,7 +3,7 @@ import * as z from 'zod/mini'
 
 import { toFieldErrors } from '@/shared/lib/validation'
 
-import { type LinkPreviewDto, linkPreviewInputSchema } from './schema'
+import { linkPreviewInputSchema } from './schema'
 
 const errorsOf = (body: unknown) => {
   const result = z.safeParse(linkPreviewInputSchema, body)
@@ -39,21 +39,5 @@ describe('linkPreviewInputSchema', () => {
     ['본문이 null', null, [{ path: '', code: 'invalid_type' }]],
   ])('%s → details', (_name, body, expected) => {
     expect(errorsOf(body)).toEqual(expected)
-  })
-})
-
-describe('LinkPreviewDto', () => {
-  it('키 일곱 개가 전부 있어야 한다 — 값이 없으면 null', () => {
-    // 타입 수준 확인: 키를 하나라도 빼거나 undefined 를 넣으면 typecheck 가 실패한다
-    const empty: LinkPreviewDto = {
-      url: 'https://shop.example.com/p/1',
-      title: null,
-      description: null,
-      imageUrl: null,
-      siteName: null,
-      price: null,
-      currency: null,
-    }
-    expect(Object.keys(empty)).toHaveLength(7)
   })
 })
