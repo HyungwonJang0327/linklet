@@ -84,6 +84,10 @@
 
 ## Phase 4 — 핵심 흐름 (F13–F17, F19–F22, F39)
 
+커밋 단위는 `migrator-todo.md`(서버 — 메인)·`user-todo.md`(화면·훅 — 사용자)·`tester-todo.md`·`security-reviewer-todo.md` Phase 4(2026-12-13 세분화). 순서: 결정 → 기능 폴더(스키마·DTO·상한) → API(목록 → 생성 → 상세·수정·삭제 → 아이템 추가·수정·삭제·일괄 삭제·순서) → security-reviewer → F20(결정 + R2 준비 뒤). 화면은 API 가 생기는 대로 사용자가 붙이고, E2E 는 화면 뒤.
+
+- [ ] 결정 — `decisions/wishlist.md` 5건(입력 규칙·생성 요청 모양·상한 경쟁 조건·응답 DTO·아이템 API 모양) (/decide, 사용자)
+- [ ] 결정 — 쓰기 API Origin 검사(security-reviewer L-5), 화면 의존성(TanStack Query·Radix Dialog·dnd-kit), 로그인 직후 0개면 생성으로 직행(planning 미결)
 - [ ] F13 내 위시리스트 목록 — 4상태 본보기, TanStack Query 도입
 - [ ] F14·F15·F16·F39 생성 흐름(3분), 기본 공개, 카테고리 기본값, 남용 방지 상한
 - [ ] F17 편집·삭제 — `shared/ui` Dialog (Radix — `decisions/dependencies.md` 기록 선행)

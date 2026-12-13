@@ -295,3 +295,57 @@ describe('parseParams', () => {
     expect(error.details).toEqual([{ path: 'id', code: 'too_big' }])
   })
 })
+
+// decisions/error-handling.md E7 — 쓰기 메서드는 핸들러보다 먼저 출처 검사. 판정 표는 request-origin.test.ts
+describe('createHandler 쓰기 요청 출처 검사', () => {
+  function requestWith(method: string, headers: Record<string, string>): NextRequest {
+    return new NextRequest(BASE, { method, headers })
+  }
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    '%s 다른 출처 → 403 FORBIDDEN, 핸들러를 부르지 않는다',
+    async (method) => {
+      const handler = vi.fn(() => ok(null))
+      const route = createHandler(handler)
+      const res = await route(
+        requestWith(method, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }),
+        ctxOf(),
+      )
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({
+        error: { code: 'FORBIDDEN', message: ERROR_CODE_TABLE.FORBIDDEN.message },
+      })
+      expect(handler).not.toHaveBeenCalled()
+      expect(logger.unexpected).not.toHaveBeenCalled()
+    },
+  )
+
+  it('POST 같은 출처 → 핸들러 실행', async () => {
+    const handler = vi.fn(() => ok('ran'))
+    const res = await createHandler(handler)(
+      requestWith('POST', {
+        host: 'localhost',
+        origin: 'http://localhost',
+        'sec-fetch-site': 'same-origin',
+      }),
+      ctxOf(),
+    )
+    expect(res.status).toBe(200)
+    expect(handler).toHaveBeenCalledOnce()
+  })
+
+  it('POST 출처 헤더 없음(비브라우저) → 핸들러 실행', async () => {
+    const handler = vi.fn(() => ok('ran'))
+    const res = await createHandler(handler)(requestWith('POST', {}), ctxOf())
+    expect(res.status).toBe(200)
+  })
+
+  it('GET 은 다른 출처여도 핸들러 실행', async () => {
+    const handler = vi.fn(() => ok('ran'))
+    const res = await createHandler(handler)(
+      requestWith('GET', { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }),
+      ctxOf(),
+    )
+    expect(res.status).toBe(200)
+  })
+})

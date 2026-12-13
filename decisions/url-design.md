@@ -34,7 +34,8 @@
 | `GET·POST /api/wishlists` | 내 목록 · 생성 |
 | `GET·PATCH·DELETE /api/wishlists/{id}` | 상세 · 수정 · 삭제 |
 | `POST /api/wishlists/{id}/items` | 아이템 추가 |
-| `PUT /api/wishlists/{id}/items/order` | 순서 변경 (`{ itemIds }`) |
+| `PUT /api/wishlists/{id}/items/order` | 순서 변경 (`{ itemIds }` — 지금 아이템 전체와 같은 집합, `wishlist.md` W17) |
+| `POST /api/wishlists/{id}/item-deletions` | 아이템 일괄 삭제 (`{ itemIds }` — 전부 이 위시리스트의 아이템일 때만, 아니면 409 전부 거부, `wishlist.md` W16. `DELETE` 본문은 RFC 9110 에서 의미가 정해지지 않아 쓰지 않는다) |
 | `PATCH·DELETE /api/items/{id}` | 수정(받음 표시 `{ isReceived }` 포함) · 삭제 |
 | `POST /api/wishlists/{id}/share-id` | 공유 링크 재발급 |
 | `POST /api/link-previews` | URL 메타데이터 추출 (기존 `/api/metadata`) |
@@ -69,3 +70,4 @@
 
 - 2026-09-27 최초 결정 (사용자: 추천대로)
 - 2026-12-13 API 표 `{ isCompleted }` → `{ isReceived }` 정정(도메인 용어표 — 리뉴얼 전 이름이 남아 있었다). 요청·응답 세부는 OpenAPI 가 기준(api-spec)
+- 2026-12-13 `POST /api/wishlists/{id}/item-deletions`(일괄 삭제) 추가, 순서 변경 집합 규칙 표기 — `wishlist.md` W16·W17

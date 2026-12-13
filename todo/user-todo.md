@@ -25,6 +25,19 @@
 - [x] Google OAuth 클라이언트에 v2 로컬·운영 리디렉션 URI 추가 (2026-11-23 — 기존 클라이언트 재사용. Better Auth 콜백 `/api/auth/callback/google` 이 기존 NextAuth 와 같은 경로라 추가 등록 없음. `v2/.env.local` 에 GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET 복사, BETTER_AUTH_SECRET 새로 생성)
 - [x] v2 로컬에서 실제 Google 로그인·로그아웃 확인 (2026-11-23 완료 — `pnpm dev` → /ko/login → Google → 랜딩 로그아웃 버튼 → 로그아웃 → get-session null. F08 동등성 확인). Vercel 프리뷰 도메인은 첫 배포 때 리디렉션 URI 추가
 
+## Phase 4 화면·훅 (사용자 담당 — 서버는 메인, `migrator-todo.md` Phase 4)
+
+서버 API 가 생길 때마다 메인이 보고에 엔드포인트·에러 코드·DTO 타입·Server Component 용 서비스 함수를 적는다. 위 "기능 이식 시점" 의 F13·F19 항목(재시도·문구·말줄임·`dangerouslySetInnerHTML` 금지)도 여기서 같이.
+
+- [ ] (화면 작업 전, 결정) 화면 의존성 — `decisions/dependencies.md` 행이 먼저 있어야 설치할 수 있다(CLAUDE.md §6). 메인이 /decide 로 표를 만든다: `@tanstack/react-query`(F13), Radix Dialog(F17 — `shared/ui` Dialog 하나), `@dnd-kit/*`(F22 — 키보드 정렬), `lucide-react`(첫 UI — 결정은 있고 설치 때 크기 기록)
+- [ ] (결정) 로그인 직후 위시리스트가 0개면 `/wishlists/new` 로 바로 갈지(planning 미결, designer 제안) — 로그인 뒤 이동을 `/{locale}/wishlists` 로 바꾸는 migrator-todo Phase 2 "F08 후속" 항목(컴포넌트 한 줄)과 함께
+- [ ] F13 TanStack Query 기반 — `QueryClientProvider`, `features/wishlist/hooks/query-keys.ts` 하나, 목록 화면 4상태(시안 `wishlists-states.html`, CLAUDE.md §4-4 본보기). `EmptyState` heading 레벨(migrator-todo Phase 1 "(낮음)" 항목 — `shared/ui` 라 이쪽)
+- [ ] F14·F15 생성 3분 흐름(시안 `create-flow.html`) — 제출 중 중복 실행 막기, 미리보기 실패해도 이름만으로 담기
+- [ ] F16 카테고리 값 → 사전 키 매핑 한 곳(함정 11)
+- [ ] F17 편집·삭제(Dialog — 포커스 가두기·Esc·포커스 복귀) · F19 아이템 추가 · F21 수정·삭제·받음 표시·일괄 삭제(연타 방지·낙관적 업데이트 여부) · F22 순서 변경(드래그 + 키보드)
+- [ ] F20 이미지 업로드 화면 — 메인의 `decisions/image-upload.md` 뒤
+- [ ] (F21 화면) 일괄 삭제의 `409 CONFLICT` — `errors.CONFLICT` 문구로 새로고침 유도, 새로고침 뒤에도 다시 409 면 문의 안내(문의 기능 F30 전에는 문구만). 어떤 아이템이 문제인지는 응답에 없다 — 남의 것인지 드러내지 않기 위해(decisions/wishlist.md W16·W20)
+
 ## 첫 배포 시점
 
 - [ ] v2용 Neon DB 준비 (기존 프로젝트의 새 브랜치 또는 새 프로젝트) — 무료 한도 확인

@@ -8,6 +8,7 @@ import { toErrorResponse } from '@/shared/lib/api-response'
 import { parseOrThrow } from '@/shared/lib/validation'
 
 import { logger } from './logger'
+import { isAllowedWriteOrigin } from './request-origin'
 
 // Route Handler 래퍼 — decisions/api-response.md V2, error-handling.md E2·E5, architecture.md A4
 // app/api/* 는 이 래퍼로 감싼 함수만 export 한다. 입력은 parseBody·parseQuery·parseParams 로 Zod 파싱한 뒤 서비스 호출.
@@ -45,12 +46,14 @@ export type RouteHandler<P extends RouteParams = RouteParams> = (
 /**
  * Route Handler 를 감싼다. 핸들러가 throw 한 값은 전부 응답으로 바뀐다 —
  * AppError 는 해당 상태·코드, 그 외는 500 INTERNAL 고정 문구(원본 message·stack 은 본문에 없다).
+ * 쓰기 메서드는 핸들러보다 먼저 출처를 검사해 다른 출처면 403 FORBIDDEN (error-handling E7, server/request-origin).
  */
 export function createHandler<P extends RouteParams = RouteParams>(
   fn: (ctx: HandlerContext<P>) => Promise<Response> | Response,
 ): RouteHandler<P> {
   return async (request, context) => {
     try {
+      if (!isAllowedWriteOrigin(request.method, request.headers)) throw new AppError('FORBIDDEN')
       return await fn({ request, params: context.params })
     } catch (error) {
       return handleError(request, error)

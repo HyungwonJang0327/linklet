@@ -23,6 +23,10 @@ const SESSION_COOKIE = 'better-auth.session_token'
 const json = <T extends z.ZodMiniType>(schema: T) => ({ 'application/json': { schema } })
 
 /** 단일 리소스 성공 응답 */
+/** 쓰기 요청 출처 검사의 403 설명 (error-handling E7) */
+const CROSS_ORIGIN_WRITE =
+  '다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)'
+
 function okResponse(description: string, data: z.ZodMiniType) {
   return { description, content: json(dataBodySchema(data)) }
 }
@@ -30,10 +34,18 @@ function okResponse(description: string, data: z.ZodMiniType) {
 /**
  * 이 API 가 낼 수 있는 실패 코드들 → 상태별 응답. 설명은 코드 목록과 사용처. `INTERNAL`(예상 못한 실패)은 모든 API 에 붙는다.
  * 429 는 `Retry-After` 헤더를 함께 문서화한다(link-preview R2).
+ * 쓰기 메서드(`{ write: true }`)는 `createHandler` 의 출처 검사 403 을 붙인다(error-handling E7) — 빠지면 document.test 가 실패한다.
  */
-function errorResponses(codes: Partial<Record<ErrorCode, string>>): ZodOpenApiResponsesObject {
+function errorResponses(
+  codes: Partial<Record<ErrorCode, string>>,
+  options: { write?: boolean } = {},
+): ZodOpenApiResponsesObject {
+  const all: Partial<Record<ErrorCode, string>> = { ...codes, INTERNAL: '예상 못한 실패' }
+  if (options.write === true) {
+    all.FORBIDDEN = [codes.FORBIDDEN, CROSS_ORIGIN_WRITE].filter(Boolean).join(' · ')
+  }
   const byStatus = new Map<number, string[]>()
-  for (const [code, when] of Object.entries({ ...codes, INTERNAL: '예상 못한 실패' })) {
+  for (const [code, when] of Object.entries(all)) {
     const status = statusOf(code as ErrorCode)
     byStatus.set(status, [...(byStatus.get(status) ?? []), `\`${code}\` — ${when}`])
   }
@@ -92,14 +104,17 @@ const paths: ZodOpenApiObject['paths'] = {
       requestBody: { required: true, content: json(linkPreviewInputSchema) },
       responses: {
         '200': okResponse('미리보기', linkPreviewDtoSchema),
-        ...errorResponses({
-          VALIDATION_FAILED:
-            '본문 형식 오류(`invalid_format` 등), 또는 내부망 등 차단된 주소(`details[].code: not_allowed` — 차단 이유는 알려주지 않는다)',
-          UNAUTHENTICATED: '로그인 필요',
-          RATE_LIMITED:
-            '사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)',
-          UPSTREAM_FAILED: '대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과',
-        }),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '본문 형식 오류(`invalid_format` 등), 또는 내부망 등 차단된 주소(`details[].code: not_allowed` — 차단 이유는 알려주지 않는다)',
+            UNAUTHENTICATED: '로그인 필요',
+            RATE_LIMITED:
+              '사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)',
+            UPSTREAM_FAILED: '대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과',
+          },
+          { write: true },
+        ),
       },
     },
   },

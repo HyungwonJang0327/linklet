@@ -150,6 +150,7 @@ v2/
   - `message`: 개발자용 영어, 화면에 표시하지 않는다. `details`: 검증 실패 필드 `{ path, code }[]`
 - 예상된 실패: 서비스가 `AppError(code, status)` throw. 그 외 모든 예외는 예상 못한 실패 → `500 INTERNAL` + 일반 메시지 + 로그
 - 응답은 공용 헬퍼로만 만든다. Route Handler에서 에러 JSON을 직접 만들지 않는다
+- 쓰기 메서드(`POST`·`PUT`·`PATCH`·`DELETE`)는 `createHandler` 가 출처를 검사한다(E7 — 다른 출처 `403`). 새 쓰기 API 의 명세 항목은 `errorResponses(…, { write: true })`
 - 재시도 여부는 `code` 로 판단 (`RATE_LIMITED`·`UPSTREAM_FAILED`·`INTERNAL`·`UNAVAILABLE` 만)
 - 사용자 문구: 프론트가 `code` → `errors.{CODE}` i18n 키로 변환. **다음에 할 수 있는 행동**을 알려준다. 내부 코드·스택·영어 원문 노출 금지
 - 에러 경계: `app/global-error.tsx`·`app/global-not-found.tsx`(실험 플래그 `globalNotFound`, root 밖 404), `app/[locale]/error.tsx`·`not-found.tsx`, 구간별 `(app)`·`admin`·`w/[id]`. 앱 테마·i18n 적용. 렌더 에러 E2E 는 `LINKLET_E2E=1` 일 때만 던지는 `[locale]/e2e/throw`. 매치 안 되는 URL 은 `/{locale}/…` 포함 전부 global-not-found, `[locale]/not-found` 는 `notFound()` 호출 전용
@@ -165,6 +166,7 @@ v2/
 **응답 형태** (`decisions/api-response.md`)
 - 성공은 `{ data: T }` 또는 `{ data: T[], nextCursor: string | null }`. 실패는 `{ error }`. 그 밖의 형태 없음
 - 페이지네이션은 커서 하나. 목록은 항상 빈 배열(`null` 금지). 단일 리소스 없음은 `404 NOT_FOUND`. 삭제는 `204`
+- 성공 상태 코드는 HTTP 표준 의미(R10): 리소스를 만드는 `POST` 는 `201` + `Location`, 만들지 않는 `POST` 는 `200`(본문 없으면 `204`), `PATCH` `200`, 본문 없는 `PUT` `204`
 - 값 없는 필드는 생략하지 않고 `null`. id는 문자열
 - 공개 응답(공유 페이지 등)은 **공개용 select를 명시**한다. 이메일 등 개인정보를 포함하지 않는다
 - **API 명세서** (`decisions/api-spec.md`): 응답 DTO 도 Zod(`features/{x}/dto.ts`, 타입은 `z.infer`). 새 API 는 `src/openapi/document.ts` 에 항목을 추가하고 `pnpm openapi` 로 `v2/openapi.json` 을 갱신해 같은 PR 에 커밋한다 — 빠뜨리면 테스트가 실패한다(route ↔ 명세 경로 일치, 파일 스냅숏)

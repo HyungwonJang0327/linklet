@@ -43,7 +43,7 @@
 - [x] (해결 2026-12-13, `3d419ba`·`1352c2d` — link-preview P14, 사용자: 목록 방식. 제어 문자·bidi 제어 12자·ZWSP·WJ·BOM 제거, ZWJ·ZWNJ 유지. 제목·설명·사이트명 전부. `dangerouslySetInnerHTML` 금지는 user-todo) L-2 title·siteName 의 bidi·제로폭·제어 문자 통과 — `cleanText` 에서 제거, 화면은 `dangerouslySetInnerHTML` 금지(사용자 화면 작업에 전달)
 - [ ] (미룸 — DNS 지연이 실측될 때 S3 갱신과 함께) L-3 `dns.lookup` 은 libuv 스레드풀·취소 불가 — 느린 DNS 로 인스턴스 지연(추정). c-ares `Resolver` 교체는 S3 갱신 필요
 - [ ] (미룸 — 실해 없음, 안건 1 재검토 때) L-4 IPv6 가 차단 목록 방식 — `2000::/3` 밖 미할당 대역 등 허용(실해 없음). "`2000::/3` 만 허용 후 차감" 으로 전환할지
-- [ ] (미룸 — Phase 4 첫 쓰기 API 전) L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
+- [x] (해결 2026-12-13, `08581e9`·`03bd648`·`b16a103`·`9003f0e` — error-handling E7, 사용자: 추천대로. 쓰기 메서드 Sec-Fetch-Site·Origin 검사, 두 헤더 없으면 통과) L-5 `createHandler` 에 Origin 검사 없음 — 이 경로는 충분, Phase 4 쓰기 API 전에 방어선으로 넣을지
 - [ ] (미룸 — 탈퇴 기능(F32·설정) 구현 때) L-6 `request_rate_limits` 에 탈퇴 후에도 `link-preview:{userId}` 행이 남음 — 탈퇴 처리에서 삭제
 - [x] (해결 2026-12-13, `78fcfd3`·`b3dffa3`·`0c72d77`·`86c1f42` — 필드 `rule`(invalid-url·scheme·userinfo·port·host-name·ip-literal·resolved-ip)·`hop`(0 입력 주소, 1~3 리다이렉트 대상). 차단된 IP·범위는 담지 않음, 응답 불변 테스트) 차단 규칙 종류를 서버 로그에(link-preview L6, 사용자 결정 2026-12-12, 결정 변경 확인 2026-12-13 `8ec221c`) — safe-fetch 실패 결과에 내부용 규칙 종류, 서비스 `link_preview.fetch_failed` 줄에 기록, 응답 불변 / 커밋: `feat(link-preview): 차단 규칙 종류를 서버 로그에`
 - Info: 400/502 구분은 현재 수용 가능(내부 DNS 를 쓰는 호스팅으로 옮기면 재검토) · 다계정 우회는 WAF(R7) 몫 · 로그 호스트명이 개인 서브도메인이면 사람을 가리킬 수 있음(L1 전제의 한계) · 비표준 포트로 리다이렉트하는 정상 쇼핑몰은 `not_allowed` 로 보임
@@ -56,3 +56,8 @@
 - [x] (해결 2026-12-13, `545a9ec`·`1bf2bce`) Info 8 보이지 않는 문자뿐인 제목·설명이 `""` — 후보마다 정리 뒤 고르기(link-preview P15)
 - Info(기록만): M-3 우회 변형 39종 중 이름 기반 2종(`localtest.me`·`*.nip.io` 처럼 내부 주소로 풀리는 이름)만 통과 — A안(DNS 없음)에서 받아들인 한계, 서버 쪽 이미지 수신은 `safeFetchBytes` 만(F20 확장 지점). 보는 사람 브라우저가 그 이름으로 자기 LAN 에 요청할 수 있는 점은 P10 보강의 기각 사유와 같다 · L6 규칙 종류가 응답·Sentry·클라이언트로 새는 경로 없음 · `LogFields.rule` 을 `BlockRule` 로 좁히자는 제안은 기각(`log-format` 은 클라이언트도 쓰는 모듈이라 서버 전용 safe-fetch 타입을 가져올 수 없다) · M-2 경고는 인스턴스마다 1회(SDK 설계, 문서대로) · Sentry 테스트 대조군 없음(지금은 실측으로 의미 있음 — SDK 업그레이드 때 다시 확인) · L-1 경계값 정상 · 운영 실측 3건은 mvp-todo 첫 배포
 
+
+## Phase 4
+
+- [ ] 위시리스트·아이템 서버 검토(F20 제외, 서버 API 가 다 된 뒤) — 아이템 → 위시리스트 소유 판정이 서비스 한 곳인지(M1 IDOR), 상한 경쟁 조건(F39), 저장 시 `productUrl`·`imageUrl` 검사(Phase 3 M-3 후속), 응답 select(개인정보), 일괄 삭제·순서 변경의 부분 적용, 쓰기 방어선(L-5 결정 반영 상태)
+- [ ] F20 업로드 검토 — MIME·매직바이트·크기·SVG, presigned 를 쓰면 범위·만료·크기 조건, 환경별 키 접두사, 객체 키 추측 가능성, 공개 URL 로 다른 사용자 이미지 덮어쓰기

@@ -27,6 +27,7 @@
 | R7 | id | 문자열. 생성은 UUID v7(`db-migration.md` M5) — 응답에서는 그대로 문자열, 클라이언트는 형식에 의존하지 않는다 |
 | R8 | 공유 URL 값 | 위시리스트 PK와 별도인 **공유 전용 ID**(추측 어려운 10~12자). URL은 `/w/{shareId}`. 재발급으로 옛 링크 무효화 가능. 저장값에 경로 접두사를 넣지 않는다 |
 | R9 | 날짜 | ISO 8601 UTC 문자열 그대로 (고정 규약). 서버에서 자르거나 지역 시간으로 포맷하지 않는다 |
+| R10 | 성공 상태 코드 | **HTTP 표준(RFC 9110) 의미를 따른다.** 리소스를 만드는 `POST` → `201 Created` + `Location`(만든 리소스의 API 경로) + `{ data }`. 리소스를 만들지 않는 `POST`(처리 결과를 돌려줌 — 예: `/api/link-previews`) → `200 { data }`, 돌려줄 본문이 없으면 `204`. `GET` → `200`. `PATCH` → `200` + 바뀐 리소스. `PUT` 은 결과 본문이 필요 없으면 `204`. `DELETE` → `204`(R5). 헬퍼는 `ok(data, { status: 201, location })`·`noContent()` |
 
 응답은 공용 헬퍼(`ok(data)`, `list(data, nextCursor)`, `noContent()`)로만 만든다.
 
@@ -70,3 +71,4 @@
 - 2026-11-11 R7 id 생성 방식 UUID v7 로 확정 (db-migration M5)
 - 2026-11-23 예외 기록: `/api/auth/[...all]`(Better Auth, F08)은 SDK 의 응답 형태를 그대로 쓴다 — 클라이언트 SDK 가 그 형태를 기대하고, 우리 fetch 클라이언트가 호출하지 않는다. 그 밖의 `app/api/*` 는 변함없이 `{ data } | { error }`
 - 2026-12-12 429 메모: `/api/auth/*` 의 429 는 위 예외대로 Better Auth 형태(`{ message }` + `X-Retry-After`), Vercel WAF 의 429 는 본문 형식이 정해져 있지 않다. 클라이언트는 본문과 상관없이 HTTP 429 를 `RATE_LIMITED` 로 다룬다. 우리 코드가 내는 429 는 `{ error: { code: 'RATE_LIMITED' } }` + `Retry-After` (`link-preview.md` R2·R6)
+- 2026-12-13 R10 추가 — 성공 상태 코드는 HTTP 표준 의미를 따른다(사용자: "POST 성공 시 201 같은 HTTP 표준 권장 코드는 준수", `wishlist.md` W7). 기존 API 는 이미 맞다(`/api/link-previews` 는 리소스를 만들지 않으므로 200)
