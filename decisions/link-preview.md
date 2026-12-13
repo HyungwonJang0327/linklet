@@ -18,7 +18,7 @@
 | S7 | Content-Type·인코딩 | 응답 `Content-Type` 의 미디어 타입이 `text/html` 또는 `application/xhtml+xml` 일 때만 본문을 읽는다(없음·그 외는 `unsupported-type` 실패). 문자 집합은 **헤더 `charset` → 앞 1,024 바이트 안의 `<meta charset>`·`<meta http-equiv="content-type">` → UTF-8** 순으로 정하고 `TextDecoder(label)` 로 복호화(EUC-KR 포함 — 사실 ⑥). 모르는 label 은 UTF-8. 2xx 가 아닌 최종 응답은 `upstream { status }` 실패 |
 | S8 | 요청 헤더 | 기존 앱의 헤더 집합 **유지** — Chrome 데스크톱 UA 문자열, `Accept: text/html,application/xhtml+xml,…`, `Accept-Language: en-US,en;q=0.9,ko;q=0.8`. FEATURES F18 의 "유지" 기준(정답 fixture 12쌍)이 이 헤더로 받은 HTML 이라 바꾸면 추출률 회귀를 재측정해야 한다. 정직한 봇 UA 는 기각(아래) |
 | S9 | 테스트에서의 로컬 허용 | **제품 코드에 예외 없음.** `LINKLET_E2E` 등 어떤 플래그로도 사설·로컬 주소를 열지 않는다(testing T13 "로그인 우회 엔드포인트 없음" 과 같은 원칙). E2E 는 401·400(차단 URL) 경로만 보고, 200 경로는 `fetch`·`lookup` 을 주입한 단위·통합 테스트로 고정한다 |
-| S10 | 결과 형태 | `safeFetchHtml(url, deps?)` 는 throw 하지 않고 분류된 결과를 돌려준다 — 성공 `{ ok: true, finalUrl, html, truncated }` / 실패 `{ ok: false, reason: 'blocked' \| 'redirect-limit' \| 'timeout' \| 'too-large'(S5 로 현재는 발생하지 않음, 타입만 예약) \| 'unsupported-type' \| 'upstream', status? }`. **차단 이유(어느 규칙에 걸렸는지)는 응답에 넣지 않는다** — 내부망 탐지 힌트. 결과에는 서버 로그용 규칙 종류만 담는다(L6, 2026-12-13 변경 — 이전: 결과에도 넣지 않음). 서비스가 `AppError` 로 바꾼다(error-handling E1: `blocked` → 400 `VALIDATION_FAILED`, 나머지 → 502 `UPSTREAM_FAILED`). `deps` 로 `fetch`·`lookup`·`timeoutMs` 를 주입할 수 있어 테스트가 네트워크 없이 돈다. 없는 도메인·DNS 실패는 `upstream`(정책 위반이 아니라 대상 쪽 실패) |
+| S10 | 결과 형태 | `safeFetchHtml(url, deps?)` 는 throw 하지 않고 분류된 결과를 돌려준다 — 성공 `{ ok: true, finalUrl, html, truncated }` / 실패 `{ ok: false, reason: 'blocked' \| 'redirect-limit' \| 'timeout' \| 'too-large'(S5 로 현재는 발생하지 않음, 타입만 예약) \| 'unsupported-type' \| 'upstream', status? }`. **차단 이유(어느 규칙에 걸렸는지)는 응답에 넣지 않는다** — 내부망 탐지 힌트. 결과에는 서버 로그용 규칙 종류만 담는다(L6, 2026-12-13 변경 — 이전: 결과에도 넣지 않음). 차단 결과 모양은 `{ ok: false, reason: 'blocked', rule, hop }`. 서비스가 `AppError` 로 바꾼다(error-handling E1: `blocked` → 400 `VALIDATION_FAILED`, 나머지 → 502 `UPSTREAM_FAILED`). `deps` 로 `fetch`·`lookup`·`timeoutMs` 를 주입할 수 있어 테스트가 네트워크 없이 돈다. 없는 도메인·DNS 실패는 `upstream`(정책 위반이 아니라 대상 쪽 실패) |
 
 ### 확인한 사실 (2026-11-29, Node 24.21.0 로컬 실행 + 공식 문서)
 
@@ -306,7 +306,7 @@
 | L3 | 차단된 주소 | 예외 없이 같은 형태로 남긴다(`code: 'blocked'`). 어느 규칙에 걸렸는지는 L6 대로 같은 줄에 붙인다(2026-12-13 변경 — 이전: 여기에도 없음) |
 | L4 | 성공 | 남기지 않는다 |
 | L5 | 차단 응답 | 400 `VALIDATION_FAILED` + `details [{ path: 'url', code: 'not_allowed' }]` — 형식 오류(`invalid_format`)와 구분해 화면이 다른 문구를 쓸 수 있게 한다. 400 과 502 의 차이로 차단 여부는 이미 드러나므로 새 정보는 아니다 |
-| L6 | 차단 규칙 종류 (2026-12-12, 결정 변경 확인 2026-12-13 — S10·L3 갱신) | `code: 'blocked'` 줄에 **어느 규칙에 걸렸는지**(예: 사설 IP·호스트명 규칙·포트·스킴·리다이렉트 대상)를 서버 로그에만 남긴다. 응답(L5)은 그대로라 요청자에게 새 정보는 없다. 그러려면 safe-fetch 실패 결과가 내부용 규칙 종류를 담아야 해 S10 "결과에도 넣지 않는다" 와 L3 "여기에도 없다" 를 바꾼다. 규칙 종류 값 목록·필드 이름은 구현 때 정한다 |
+| L6 | 차단 규칙 종류 (2026-12-12, 결정 변경 확인 2026-12-13 — S10·L3 갱신) | `code: 'blocked'` 줄에 **어느 규칙에 걸렸는지**(예: 사설 IP·호스트명 규칙·포트·스킴·리다이렉트 대상)를 서버 로그에만 남긴다. 응답(L5)은 그대로라 요청자에게 새 정보는 없다. 그러려면 safe-fetch 실패 결과가 내부용 규칙 종류를 담아야 해 S10 "결과에도 넣지 않는다" 와 L3 "여기에도 없다" 를 바꾼다. **구현(2026-12-13)**: 필드 `rule` — `invalid-url`(해석 불가·빈 라벨) · `scheme` · `userinfo` · `port` · `host-name`(`localhost`·`.local`·`.internal`·`.arpa`) · `ip-literal`(URL 의 숫자 IP 가 S1) · `resolved-ip`(DNS 결과가 S1) 7개, 필드 `hop` — 0 은 입력 주소, 1~3 은 몇 번째 리다이렉트 대상에서 막혔는지. 차단된 IP·범위·리다이렉트 대상 호스트는 남기지 않는다(`host` 는 L1 대로 입력 주소의 호스트명). 두 필드는 `shared/lib/log-format` 허용 목록에 추가 |
 
 ### 이유
 
@@ -338,3 +338,4 @@
 - 2026-12-12 L5 사용자 확인 — 차단된 주소는 `not_allowed` 로 구분해 화면 문구를 다르게 표시한다
 - 2026-12-12 L6 추가(사용자: 서버 로그에만 규칙 종류 기록) — **결정 변경 확인 필요**: S10·L3 를 바꾸는 결정이라 구현 전에 사용자 확인 후 S10·L3 본문을 갱신한다
 - 2026-12-13 L6 결정 변경 확인(사용자) — S10 "결과에도 넣지 않는다" → 결과에는 로그용 규칙 종류, L3 "여기에도 없다" → L6 대로. 응답은 그대로
+- 2026-12-13 L6 구현 — 필드 `rule`(7개 값)·`hop` 확정(결정이 "구현 때 정한다" 로 남긴 부분)
