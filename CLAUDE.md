@@ -165,6 +165,7 @@ v2/
 **응답 형태** (`decisions/api-response.md`)
 - 성공은 `{ data: T }` 또는 `{ data: T[], nextCursor: string | null }`. 실패는 `{ error }`. 그 밖의 형태 없음
 - 페이지네이션은 커서 하나. 목록은 항상 빈 배열(`null` 금지). 단일 리소스 없음은 `404 NOT_FOUND`. 삭제는 `204`
+- 성공 상태 코드는 HTTP 표준 의미(R10): 리소스를 만드는 `POST` 는 `201` + `Location`, 만들지 않는 `POST` 는 `200`(본문 없으면 `204`), `PATCH` `200`, 본문 없는 `PUT` `204`
 - 값 없는 필드는 생략하지 않고 `null`. id는 문자열
 - 공개 응답(공유 페이지 등)은 **공개용 select를 명시**한다. 이메일 등 개인정보를 포함하지 않는다
 - **API 명세서** (`decisions/api-spec.md`): 응답 DTO 도 Zod(`features/{x}/dto.ts`, 타입은 `z.infer`). 새 API 는 `src/openapi/document.ts` 에 항목을 추가하고 `pnpm openapi` 로 `v2/openapi.json` 을 갱신해 같은 PR 에 커밋한다 — 빠뜨리면 테스트가 실패한다(route ↔ 명세 경로 일치, 파일 스냅숏)
