@@ -1,12 +1,26 @@
 import 'server-only'
 
 /**
- * 제목·설명 텍스트 정리 — 연속 공백(줄바꿈·탭·NBSP 포함)을 공백 하나로, 양끝 공백 제거.
- * 엔티티는 건드리지 않는다: cheerio 가 한 번 디코드한 값이 최종이다(decisions/link-preview.md P6 —
+ * 지울 보이지 않는 문자(decisions/link-preview.md P14) — 목록 방식:
+ * - 제어 문자 C0·DEL·C1. 단 `\t\n\v\f\r`(U+0009–000D)·NEL(U+0085)은 빼고 아래 공백 정리로 보낸다
+ * - bidi 제어 12자: ALM U+061C · LRM·RLM U+200E–200F · LRE~RLO U+202A–202E · LRI~PDI U+2066–2069
+ * - 제로폭: ZWSP U+200B · WJ U+2060 · BOM U+FEFF
+ * ZWJ(U+200D, 합성 이모지)·ZWNJ(U+200C, 페르시아어·인도 문자)는 정상 텍스트에 필요해 남긴다.
+ */
+const INVISIBLE =
+  /[\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g
+
+/** 공백류 — JS `\s`(NBSP·U+2028 등 포함)에 NEL 을 더한다 */
+const WHITESPACE_RUN = /[\s\u0085]+/g
+
+/**
+ * 제목·설명·사이트명 텍스트 정리 — 보이지 않는 문자를 지운 뒤(P14), 연속 공백(줄바꿈·탭·NBSP 포함)을 공백 하나로, 양끝 공백 제거.
+ * 지우기를 먼저 해서 `a\u200B b` 처럼 지운 자리 양옆의 공백도 하나로 합쳐진다.
+ * 엔티티는 건드리지 않는다: cheerio 가 한 번 디코드한 값이 최종이다(P6 —
  * 기존 파서는 여기서 `&amp;` 등을 한 번 더 치환해 `&amp;amp;` 가 `&` 가 됐다).
  */
 export function cleanText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+  return text.replace(INVISIBLE, '').replace(WHITESPACE_RUN, ' ').trim()
 }
 
 /**
