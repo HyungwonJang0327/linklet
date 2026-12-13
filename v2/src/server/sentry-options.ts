@@ -15,8 +15,9 @@ import {
 // 외부 요청 두 가지를 끈다 (security-reviewer 2026-12-12 M-1, 사용자 결정 2026-12-13 — 2026-12-13 실측):
 // - 추적 헤더: 트레이싱을 꺼도 SDK 는 모든 외부 요청에 `sentry-trace`·`baggage`(Sentry 공개 키·environment·trace ID)를 붙인다.
 //   safe-fetch 가 부르는 쇼핑몰이 그 값을 받는다. 전파할 우리 쪽 서비스가 없으므로 `tracePropagationTargets: []` 로 전부 끈다
-// - fetch breadcrumb: NodeFetch 통합이 요청 URL(쿼리 제거, 경로 포함)을 breadcrumb 으로 남겨 뒤따르는 에러 이벤트에
-//   사용자 내부 ID 와 함께 실린다(L2 위반). 같은 통합을 `breadcrumbs: false` 로 바꿔 끼운다
+// - 나가는 요청 breadcrumb: NodeFetch(undici)·Http(node:http) 통합이 요청 URL(쿼리 제거, 경로 포함)을 breadcrumb 으로 남겨
+//   뒤따르는 에러 이벤트에 사용자 내부 ID 와 함께 실린다(L2 위반). 두 통합을 `breadcrumbs: false` 로 바꿔 끼운다.
+//   Http 는 `@sentry/nextjs` 가 기본으로 `disableIncomingRequestSpans: true` 로 넣는다 — 그 값은 그대로 둔다(2026-12-13 보강)
 
 type NodeInitOptions = NonNullable<Parameters<typeof Sentry.init>[0]>
 type Integrations = Extract<
@@ -24,11 +25,12 @@ type Integrations = Extract<
   (...args: never[]) => unknown
 >
 
-const NODE_FETCH = 'NodeFetch'
+const REPLACED = new Set(['NodeFetch', 'Http'])
 
 const integrations: Integrations = (defaults) => [
-  ...dropIntegrations(defaults).filter((integration) => integration.name !== NODE_FETCH),
+  ...dropIntegrations(defaults).filter((integration) => !REPLACED.has(integration.name)),
   Sentry.nativeNodeFetchIntegration({ breadcrumbs: false }),
+  Sentry.httpIntegration({ disableIncomingRequestSpans: true, breadcrumbs: false }),
 ]
 
 export function serverSentryOptions(dsn: string | undefined, environment: string): NodeInitOptions {

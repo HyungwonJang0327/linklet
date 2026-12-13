@@ -58,12 +58,12 @@ function viaNodeHttp(path: string) {
 }
 
 describe('serverSentryOptions — 외부 요청', () => {
-  it('통합이 켜져 있다 — NodeFetch 는 바꿔 끼운 것 하나', () => {
+  it('통합이 켜져 있다 — NodeFetch·Http 는 바꿔 끼운 것 하나씩', () => {
     const names = Sentry.getClient()
       ?.getOptions()
       .integrations.map((integration) => integration.name)
     expect(names?.filter((name) => name === 'NodeFetch')).toHaveLength(1)
-    expect(names).toContain('Http')
+    expect(names?.filter((name) => name === 'Http')).toHaveLength(1)
   })
 
   it.each([
@@ -77,9 +77,12 @@ describe('serverSentryOptions — 외부 요청', () => {
     expect(received[0]).not.toHaveProperty('baggage')
   })
 
-  it('safe-fetch 요청의 URL 이 breadcrumb 으로 남지 않는다', async () => {
+  it.each([
+    ['safe-fetch(undici)', viaSafeFetch],
+    ['node:http', viaNodeHttp],
+  ])('%s 요청의 URL 이 breadcrumb 으로 남지 않는다', async (_name, send) => {
     Sentry.getIsolationScope().clearBreadcrumbs()
-    await viaSafeFetch('/private/path')
+    await send('/private/path')
     expect(httpBreadcrumbs()).toEqual([])
   })
 })
