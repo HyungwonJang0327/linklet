@@ -20,6 +20,7 @@
 | [authorization.md](authorization.md) | 권한 판정 — 요청자·판정 함수 5종·관리자는 제재만·차단 세션·타인 리소스 403/404 |
 | [link-preview.md](link-preview.md) | 링크 미리보기 — safe-fetch 정책(차단 IP·호스트·포트·IP 고정·리다이렉트·크기·시간·인코딩), HTML 파서, 파서 결함 처리, F12 범위 |
 | [fetch-client.md](fetch-client.md) | 클라이언트 fetch — 실패 throw·클라이언트 전용 코드 `NETWORK`·`UNKNOWN`·비스키마 응답 매핑·봉투 반환·`/api/` 경로만 |
+| [api-spec.md](api-spec.md) | API 명세서 — Zod → zod-openapi 로 `openapi.json`(커밋·스냅숏 테스트), 응답 DTO 도 Zod, 개발 전용 Swagger UI(운영 404), route ↔ 문서 경로 일치 테스트 |
 | [api-response.md](api-response.md) | 정상 응답 형태·페이지네이션·공유 ID·입력 검증 |
 | [testing.md](testing.md) | 테스트 기준선·커버리지 대상·테스트 DB |
 | [db-migration.md](db-migration.md) | 마이그레이션 생성·되돌리기·적용 순서·CLI 접속 가드 |
