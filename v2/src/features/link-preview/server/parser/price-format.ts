@@ -68,6 +68,26 @@ function splitAmount(token: string): { integer: string; fraction: string } | nul
   return { integer: token, fraction: '' }
 }
 
+/** 저장 정밀도(`numeric(14,2)`)의 소수 자릿수 */
+const MAX_FRACTION_DIGITS = 2
+
+/**
+ * 소수부가 `MAX_FRACTION_DIGITS` 를 넘으면 그 자리로 반올림한다(0.5 는 올림 — Postgres numeric 저장과 같은 값, P13).
+ * 넘지 않으면 그대로(`1299.5`). 올림으로 정수부가 `MAX_INTEGER_DIGITS` 를 넘으면 null.
+ * 입력은 이미 정수부 12자리 이하라 센트 단위 정수(14자리)가 `Number` 로 정확하다.
+ */
+function roundFraction(integer: string, fraction: string): string | null {
+  if (fraction.length <= MAX_FRACTION_DIGITS) {
+    return fraction === '' ? integer : `${integer}.${fraction}`
+  }
+  const roundUp = fraction.charAt(MAX_FRACTION_DIGITS) >= '5' ? 1 : 0
+  const cents = Number(integer + fraction.slice(0, MAX_FRACTION_DIGITS)) + roundUp
+  const digits = String(cents).padStart(MAX_FRACTION_DIGITS + 1, '0')
+  const roundedInteger = digits.slice(0, -MAX_FRACTION_DIGITS)
+  if (roundedInteger.length > MAX_INTEGER_DIGITS) return null
+  return `${roundedInteger}.${digits.slice(-MAX_FRACTION_DIGITS)}`
+}
+
 /** 정수부 12자리 + 구분자 + 소수부를 넉넉히 잡은 표기 길이 상한 */
 const MAX_AMOUNT_LENGTH = 40
 
@@ -99,7 +119,7 @@ export function normalizeAmount(value: string): string | null {
   if (!/^\d+$/.test(integer) || !/^\d*$/.test(parts.fraction)) return null
   if (integer.length > MAX_INTEGER_DIGITS) return null
 
-  return parts.fraction === '' ? integer : `${integer}.${parts.fraction}`
+  return roundFraction(integer, parts.fraction)
 }
 
 /** 숫자 바로 앞의 통화 표기: 기호 또는 대문자 3글자 코드 */
@@ -144,10 +164,12 @@ export function parseStructuredPrice(amount: unknown, currency: unknown): Parsed
   if (typeof amount === 'number') {
     if (!Number.isFinite(amount) || amount < 0) return NO_PRICE
     // 숫자의 점은 언제나 소수점이다 — `1.299` 를 천 단위 표기로 읽지 않도록 normalizeAmount 를 거치지 않는다
-    const price = String(amount)
-    const integerDigits = /^(\d+)(?:\.\d+)?$/.exec(price)?.[1]
-    if (integerDigits === undefined || integerDigits.length > MAX_INTEGER_DIGITS) return NO_PRICE
-    return { price, currency: explicitCurrency }
+    // 지수 표기(`1e+21`·`5e-7`)는 형식이 맞지 않아 가격 없음
+    const digits = /^(\d+)(?:\.(\d+))?$/.exec(String(amount))
+    const integer = digits?.[1]
+    if (integer === undefined || integer.length > MAX_INTEGER_DIGITS) return NO_PRICE
+    const price = roundFraction(integer, digits?.[2] ?? '')
+    return price === null ? NO_PRICE : { price, currency: explicitCurrency }
   }
 
   if (typeof amount !== 'string') return NO_PRICE
