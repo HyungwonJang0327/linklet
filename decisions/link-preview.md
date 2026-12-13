@@ -87,7 +87,7 @@
 | H2 | 진입점 | 기본 진입점 `cheerio`(**parse5** 파서). `cheerio/slim`(htmlparser2 만) 은 쓰지 않는다 — 깨진 HTML 에서 두 파서의 트리가 달라 기존과 다른 결과가 날 수 있다. fixture 12쌍은 parse5 트리로 받은 정답 |
 | H3 | 사용 범위 | DOM 질의만. **`fromURL`·`loadBuffer`·`stringStream`·`decodeStream` 금지** — 네트워크·인코딩 복호화는 safe-fetch(S3·S7)가 맡고 파서는 문자열만 받는다(함정 2 "외부 URL 직접 fetch" 재발 방지). 리뷰 체크 항목(ESLint 로 named import 단위 금지는 어색해 두지 않는다) |
 | H4 | 타입·배치 | `@types/cheerio` 설치 안 함(1.x 자체 타입). import 는 `features/link-preview/server/parser/` 안에서만 — 서버 전용, 클라이언트 번들 무관 |
-| H5 | 파싱 상한 (2026-12-12) | `load(html, { treeAdapter })` 에 cheerio 가 원래 쓰는 `parse5-htmlparser2-tree-adapter` 를 감싼 어댑터를 넘긴다. 요소를 넣을 부모의 깊이(문서 루트 = 1)가 **256** 이상이거나, 기존 형제 앞에 끼워 넣을(`insertBefore`, foster parenting) 부모의 자식이 **1000** 개 이상이거나, 트리에 넣은 노드(요소·주석 — 텍스트는 이웃과 합쳐져 세지 않는다)가 **10만** 개에 닿으면 그 자리에서 파싱을 멈추고 **그때까지 만든 트리**로 질의한다(`load(document)`). 앞부분(`<head>` 메타 등)은 그대로 읽고 뒷부분은 버린다. 응답·로그는 바뀌지 않는다(잘림은 정상 결과) |
+| H5 | 파싱 상한 (2026-12-12) | `load(html, { treeAdapter })` 에 cheerio 가 원래 쓰는 `parse5-htmlparser2-tree-adapter` 를 감싼 어댑터를 넘긴다. 요소를 넣을 부모의 깊이(문서 루트 = 1)가 **256** 이상이거나, 기존 형제 앞에 끼워 넣을(`insertBefore`, foster parenting) 부모의 자식이 **1000** 개 이상이거나, 트리에 넣은 노드(요소·주석 — 텍스트는 이웃과 합쳐져 세지 않는다)가 **10만** 개에 닿으면 그 자리에서 파싱을 멈추고 **그때까지 만든 트리**로 질의한다(`load(document)`). 앞부분(`<head>` 메타 등)은 그대로 읽고 뒷부분은 버린다. 응답·로그는 바뀌지 않는다(잘림은 정상 결과). **토크나이저(트리 전 단계)**: parse5 7.3.0 의 속성 이름 중복 검사를 parse5 8.1.1 과 같은 방식(65번째 새 이름부터 태그 단위 `Set`)으로 바꾸는 `pnpm patch` 를 적용한다(`v2/patches/parse5@7.3.0.patch`, 2026-12-13) |
 
 ### 확인한 사실 (2026-11-29)
 
@@ -101,6 +101,8 @@
 ⑦ (2026-12-12, H5) parse5 트리 구성은 열린 요소 깊이에 대해 제곱: 깊이 4천 54ms · 1.6만 833ms · 6.4만 12초(2MB 상한까지 채우면 분 단위). htmlparser2 모드도 제곱(6.4만 1.6초). `<table><div>` 반복은 깊이 4 인데 2MB 4.3초 — 어댑터 `insertBefore` 가 형제 목록을 `indexOf` 로 찾는다. 메인 로컬 측정(Node 24)
 ⑧ (2026-12-12, H5) 감싼 어댑터 시제품: 2MB 공격 패턴 14종(깊은 중첩·foster parenting·서식 요소 재구성·template·svg foreignObject 등) 모두 파싱 + 셀렉터 0.45초 안. 최악은 깊이 250 블록 반복(잘리지 않음, 0.43초). fixture 12쌍은 지금과 같은 트리, `insertBefore` 호출 0회. `<p><b id=1></p><p><b id=2></p>…` 는 텍스트상 깊이 2 인데 서식 요소 재구성으로 실제 트리가 수천 단계 — 미리 훑는 방식으로는 못 잡는다
 ⑨ (2026-12-12, H5 노드 수) 깊이·형제 상한 안에서도 서식 요소 재구성이 노드 수를 키운다: `<dd><b>` 반복 2MB → 요소 150만 개 · 힙 1.25GB · 0.6초(시간은 선형, 메모리가 문제). 노드 10만 상한이면 같은 입력이 힙 약 85MB · 파싱 50ms. 2MB 패턴 11종(`<dd><b>`·`<p><i>x</i></p>`·`<b id></p><p>`·`<li>`·`<option>`·주석 반복 등) 모두 파싱 + 셀렉터 1초 안. 메인 로컬 측정(Node 24, `--expose-gc`)
+
+⑩ (2026-12-13, H5 보강 — security-reviewer H-A) parse5 7.3.0 `Tokenizer._leaveAttrName` 이 속성 이름 하나마다 `getTokenAttr` 로 그 태그의 속성 목록 전체를 훑는다 — 서로 다른 이름이 많은 한 태그에서 제곱: 200KB 1.3초 · 2MB 89~101초(이름이 같으면 6ms). 트리 어댑터 호출 전 단계라 H5 상한에 보이지 않는다. parse5 8.1.1(2026-11-07)은 같은 곳을 "65번째 새 이름부터 Set" 으로 고쳤다(`dist/tokenizer/index.js` `ATTR_NAME_SET_THRESHOLD = 64`). cheerio 1.2.0(`latest`)은 parse5 `^7.3.0`, `parse5-htmlparser2-tree-adapter` 7.1.0 은 parse5 `^7.0.0` 이라 8 로 올릴 수 없다. 패치 후 2MB 단일 태그 185ms, 태그 10개×200KB 116ms, 중복 속성은 처음 값만 남는 규칙 그대로(64 경계 앞뒤·태그 간 초기화 테스트)
 
 ### 이유
 
@@ -125,11 +127,13 @@
 - (H5) worker 시간 예산 — 알려지지 않은 CPU 문제까지 막지만 Next 번들링·Vercel 의 worker 파일 배포, 요청마다 시작 비용
 - (H5) 입력 크기만 줄이기 — 깊이 6.4만은 313KB 로 충분해 단독으로는 해결이 안 된다
 - (H5) htmlparser2(`cheerio/slim`) 로 교체 — 상수만 줄고 여전히 제곱(⑦), H2 위반
+- (H5 토크나이저, 2026-12-13) worker_threads 로 파싱 + 시간 초과 시 terminate — 모르는 제곱 경로까지 막지만 위 worker 기각 사유 그대로. 알려진 원인은 업스트림이 고친 한 곳이라 패치가 더 작다 / 입력을 앞 N KB 로 줄이기 — 200KB 에서도 1.3초, 완화뿐 / 파싱 전 텍스트로 태그별 속성 수 세기 — 따옴표·상태가 parse5 와 어긋나면 우회(위 텍스트 추정 기각과 같은 이유) / pnpm `overrides` 로 parse5 8 강제 — cheerio·트리 어댑터가 7 을 전제, 메이저 불일치 위험
 
 ### 확장 지점
 
 - (H5) 다른 CPU 문제가 발견되면 같은 어댑터에 상한을 추가한다. 어댑터로 못 잡는 종류면 worker 시간 예산을 다시 검토한다
 - (H5) cheerio 가 `parse5-htmlparser2-tree-adapter` 메이저를 올리면 함께 올린다 — 두 버전이 갈리면 노드 타입이 어긋난다
+- (H5 토크나이저) cheerio 가 parse5 8.1.1 이상으로 올라가면 `patches/parse5@7.3.0.patch` 와 `pnpm-workspace.yaml` 의 `patchedDependencies` 를 지운다. parse5 7.x 새 버전이 나오면 pnpm 이 패치 적용 실패로 설치를 멈춘다 — 그때 같은 수정을 다시 옮기거나 버전을 고정한다. 시간 예산 테스트(`time-budget.test.ts` 속성 이름 2건)가 패치가 빠진 상태를 잡는다
 - 파서를 바꿔야 하면(예: 메모리) fixture 12쌍 + 안건 3 갱신 정답으로 재측정한 뒤 H1·H2 를 갱신한다. 파서 모듈은 `parseLinkPreview(html, url)` 순수 함수 뒤에 숨어 있어 호출자 변경 없음
 - cheerio 2.x 가 나오면 릴리스 노트에서 `load`·`attr`·`text` 변경을 확인하고 fixture 테스트로 검증
 
@@ -142,6 +146,7 @@
 - 2026-11-29 안건 2 최초 결정
 - 2026-12-12 H5 파싱 상한 추가(사용자: 깊이 검사 후 자르기 → 실제 트리 측정 방식 승인) — security-reviewer H-1 (c)
 - 2026-12-12 H5 노드 수 상한 10만 추가(사용자 결정) — 파서 메모리 증폭(⑨)
+- 2026-12-13 H5 보강 — parse5 토크나이저 속성 이름 제곱(⑩)에 parse5 8.1.1 수정을 `pnpm patch` 로 적용(사용자: 추천안 B, security-reviewer H-A)
 
 ## 안건 3 — 기존 파서 결함 16개 처리 (F18)
 
