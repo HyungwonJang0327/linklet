@@ -28,46 +28,51 @@ export type ParsedLinkPreview = {
   siteName?: string
 }
 
+/** 후보 값 하나를 정리한다(P6·P14). 비면 `''` 라 `||` 가 다음 후보로 넘어간다 */
+function clean(value: string | undefined): string {
+  return cleanText(value ?? '')
+}
+
 export function parseLinkPreview(html: string, url: string): ParsedLinkPreview {
   const { $ } = loadBounded(html)
 
+  // 후보마다 정리한 뒤 고른다 — 공백·보이지 않는 문자뿐인 후보는 다음 후보로 넘어간다(P7·P15)
   const title =
-    $('meta[property="og:title"]').attr('content') ||
-    $('meta[name="twitter:title"]').attr('content') ||
-    $('meta[name="title"]').attr('content') ||
-    itempropValue($('[itemprop="name"]').first()) ||
-    $('h1[class*="product"]').first().text() ||
-    $('h1[class*="title"]').first().text() ||
-    $('title').text() ||
-    $('h1').first().text() ||
-    $('.product-name').first().text() ||
-    $('.product-title').first().text() ||
+    clean($('meta[property="og:title"]').attr('content')) ||
+    clean($('meta[name="twitter:title"]').attr('content')) ||
+    clean($('meta[name="title"]').attr('content')) ||
+    clean(itempropValue($('[itemprop="name"]').first())) ||
+    clean($('h1[class*="product"]').first().text()) ||
+    clean($('h1[class*="title"]').first().text()) ||
+    clean($('title').text()) ||
+    clean($('h1').first().text()) ||
+    clean($('.product-name').first().text()) ||
+    clean($('.product-title').first().text()) ||
     undefined
 
   const description =
-    $('meta[property="og:description"]').attr('content') ||
-    $('meta[name="twitter:description"]').attr('content') ||
-    $('meta[name="description"]').attr('content') ||
-    itempropValue($('[itemprop="description"]').first()) ||
-    $('.product-description').first().text() ||
+    clean($('meta[property="og:description"]').attr('content')) ||
+    clean($('meta[name="twitter:description"]').attr('content')) ||
+    clean($('meta[name="description"]').attr('content')) ||
+    clean(itempropValue($('[itemprop="description"]').first())) ||
+    clean($('.product-description').first().text()) ||
     undefined
 
   const imageUrl = extractImageUrl($, url)
   const price = extractPrice($)
 
-  // `twitter:site` 는 계정 핸들(`@shop`)이지 사이트 이름이 아니라 후보에 넣지 않는다(decisions/link-preview.md P7).
-  // 메타 값이 공백뿐이면 다음 후보로 넘어가도록 정리를 먼저 한다
+  // `twitter:site` 는 계정 핸들(`@shop`)이지 사이트 이름이 아니라 후보에 넣지 않는다(decisions/link-preview.md P7)
   const siteName =
-    cleanText($('meta[property="og:site_name"]').attr('content') ?? '') ||
-    cleanText($('meta[name="application-name"]').attr('content') ?? '') ||
+    clean($('meta[property="og:site_name"]').attr('content')) ||
+    clean($('meta[name="application-name"]').attr('content')) ||
     new URL(url).hostname ||
     undefined
 
   // 길이 상한(P13)은 공백 정리 뒤에 건다 — 정리로 줄어든 길이 기준
   const result: ParsedLinkPreview = { url }
-  if (title) result.title = truncateText(cleanText(title), LINK_PREVIEW_TEXT_MAX.title)
+  if (title) result.title = truncateText(title, LINK_PREVIEW_TEXT_MAX.title)
   if (description) {
-    result.description = truncateText(cleanText(description), LINK_PREVIEW_TEXT_MAX.description)
+    result.description = truncateText(description, LINK_PREVIEW_TEXT_MAX.description)
   }
   if (imageUrl) result.imageUrl = imageUrl
   if (price?.price) result.price = price.price
