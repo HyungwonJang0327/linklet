@@ -170,6 +170,8 @@ describe('formatLogLine', () => {
       status: 500,
       code: 'P2002',
       host: 'shop.example.com',
+      rule: 'resolved-ip',
+      hop: 1,
       errorName: 'PrismaClientKnownRequestError',
       message: 'Unique constraint failed',
       durationMs: 12.5,
@@ -189,6 +191,8 @@ describe('formatLogLine', () => {
       status: 500,
       code: 'P2002',
       host: 'shop.example.com',
+      rule: 'resolved-ip',
+      hop: 1,
       errorName: 'PrismaClientKnownRequestError',
       message: 'Unique constraint failed',
       durationMs: 12.5,
@@ -196,6 +200,21 @@ describe('formatLogLine', () => {
       details: [{ path: 'title', code: 'too_big' }],
       meta: { target: ['email'], modelName: 'User' },
     })
+  })
+
+  it('rule 은 짧은 문자열(마스킹·100자), hop 은 유한한 숫자만 (L6)', () => {
+    const parsed = JSON.parse(
+      formatLogLine({ event: 'x', rule: 'port '.repeat(60), hop: Number.NaN }),
+    )
+    // 긴 토큰은 redact 가 가린다 — 짧은 단어로 길이 상한만 본다
+    expect(parsed.rule).toHaveLength(100)
+    expect(parsed).not.toHaveProperty('hop')
+
+    const leaked = JSON.parse(
+      formatLogLine({ event: 'x', rule: 'user@example.com', hop: '1' as unknown as number }),
+    )
+    expect(leaked.rule).not.toContain('user@example.com')
+    expect(leaked).not.toHaveProperty('hop')
   })
 
   it.each([

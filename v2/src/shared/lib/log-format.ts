@@ -35,6 +35,10 @@ export type LogFields = {
    * **사용자 식별자와 같은 줄에 넣지 않는다**: 묶이면 "누가 어느 사이트를 봤는지" 기록이 된다(decisions/link-preview.md L1)
    */
   host?: string
+  /** 외부 요청이 정책에 막혔을 때 걸린 규칙 종류(`port`·`resolved-ip` 등) — 차단된 IP·범위 값은 넣지 않는다(link-preview L6) */
+  rule?: string
+  /** 몇 번째 hop 에서 일어났는지 — 0 은 처음 주소, 1 이상은 리다이렉트 대상(link-preview L6) */
+  hop?: number
   errorName?: string
   message?: string
   durationMs?: number
@@ -54,6 +58,8 @@ export const LOG_ALLOWED_KEYS = [
   'status',
   'code',
   'host',
+  'rule',
+  'hop',
   'errorName',
   'message',
   'durationMs',
@@ -132,6 +138,7 @@ export function formatLogLine(fields: LogFields): string {
           if (isLogLevel(value)) out.level = value
           break
         case 'status':
+        case 'hop':
         case 'durationMs':
           if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
           break
@@ -158,7 +165,7 @@ export function formatLogLine(fields: LogFields): string {
           break
         }
         default:
-          // event · requestId · method · code · errorName — 짧은 문자열
+          // event · requestId · method · code · rule · errorName — 짧은 문자열
           if (typeof value === 'string') out[key] = redact(value).slice(0, SHORT_MAX)
       }
     }
