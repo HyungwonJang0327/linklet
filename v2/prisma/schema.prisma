@@ -97,7 +97,7 @@ model User {
 // 인증 테이블 — FEATURES F08. 필드는 Better Auth 1.7.27 핵심 스키마(@better-auth/core db/get-tables.ts, 2026-11-23 확인)와 admin 플러그인.
 // Prisma 모델 이름(Session·Account·Verification)이 Better Auth 기본 modelName(session·account·verification = prisma.session …)과 같아 재매핑 없음.
 // 컬럼은 camelCase 그대로(D3), 테이블만 @@map. 토큰 컬럼(accessToken 등)은 Google 로그인에서 비어 있을 수 있고 응답에 내려가지 않는다(returned: false).
-// 요청 빈도 제한 저장 테이블(rateLimit)은 F12 에서 추가한다
+// 요청 빈도 제한 저장 테이블(RateLimit)은 F12 에서 추가했다(아래)
 // ---------------------------------------------------------------------------
 
 /// 세션 — DB 세션(토큰 = 쿠키 값). ipAddress·userAgent 는 F32 "내 로그인 기기 목록" 표시용. impersonatedBy 는 admin 플러그인(관리자 가장 로그인 시 관리자 id)
@@ -150,6 +150,31 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+/// Better Auth 요청 빈도 제한 카운터 — FEATURES F12, decisions/link-preview.md R5. `rateLimit.storage: 'database'` 일 때 Better Auth 가 읽고 쓴다
+/// (필드는 @better-auth/core 1.7.27 db/get-tables: key unique · count number · lastRequest bigint(ms), 2026-12-12 확인).
+/// key 는 `{ip}|{path}` — IP 가 들어 있으므로 응답·로그로 내보내지 않는다. 창이 지난 행은 Better Auth 가 스스로 지운다.
+/// `/api/link-previews` 의 사용자별 제한은 이 테이블을 쓰지 않는다(R3 — 전용 테이블)
+model RateLimit {
+  id          String @id @default(uuid(7)) @db.Uuid
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limits")
+}
+
+/// 우리 코드의 요청 빈도 제한 카운터 — FEATURES F12, decisions/link-preview.md R1·R3. 키마다 한 행이 제자리에서 갱신된다(정리 작업 없음).
+/// 고정 창: windowStart 부터 규칙의 창 길이 동안 count 회. server/rate-limiter 가 `INSERT … ON CONFLICT … RETURNING` 한 문장으로 센다.
+/// key 는 `{용도}:{내부 사용자 ID}`(예: `link-preview:…`) — IP·이메일을 넣지 않는다. Better Auth 의 rate_limits 와 공유하지 않는다
+model RequestRateLimit {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique
+  windowStart DateTime @db.Timestamptz(3)
+  count       Int
+
+  @@map("request_rate_limits")
 }
 
 /// 위시리스트 — FEATURES F13~F16. 소유자 필수(기존 nullable·SetNull 폐기), shareId 는 PK 와 별도의 추측 불가 공유 ID(api-response R8·M5, 경로 접두사 없음 — CLAUDE.md 함정 1)

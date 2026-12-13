@@ -83,7 +83,10 @@ export default defineConfig({
         // 준비 확인은 기본 언어 랜딩(/ko = DEFAULT_LOCALE). Playwright 는 2xx·3xx·400~403 만 "준비됨"으로 보는데
         // `/` 는 F05 proxy 전까지 404 라 baseURL 그대로면 180초 타임아웃이 난다(2026-11-18 실측). F05 뒤에도 /ko 는 유효하다
         url: `${baseURL}/ko`,
-        reuseExistingServer: !process.env.CI,
+        // 이미 떠 있는 서버를 재사용하지 않는다 — 3002 에 다른 서버(.env.local 의 dev DB 로 띄운 next start 등)가 있으면
+        // globalSetup 은 테스트 DB 를 시드하는데 테스트는 그 서버에 붙어 dev DB 에 쓴다(link-preview E2E 는 빈도 제한 행을 쓴다).
+        // false 면 포트가 점유됐을 때 "is already used" 로 바로 실패한다(Playwright 1.63 runner). 매번 빌드하는 비용은 받아들인다
+        reuseExistingServer: false,
         timeout: 180_000,
       },
 })

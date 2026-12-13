@@ -29,3 +29,16 @@ export function parseOrThrow<T extends z.core.$ZodType>(schema: T, data: unknown
   if (result.success) return result.data
   throw new AppError('VALIDATION_FAILED', toFieldErrors(result.error.issues))
 }
+
+/** URL 입력 최대 길이(문자 수). 브라우저·CDN 이 실제로 다루는 범위이고, 요청 본문·로그·DB 가 부풀지 않게 한다 */
+export const HTTP_URL_MAX = 2048
+
+/**
+ * 사용자가 넣는 웹 주소의 공통 규칙 — 앞뒤 공백 제거 → 길이 상한 → `http:`·`https:` URL.
+ * 상품 링크(`productUrl`)·링크 미리보기 입력이 같이 쓴다. URL 규칙을 기능마다 따로 만들지 않는다(AUDIT M3 `isValidUrl` 5벌).
+ * 출력은 공백만 정리한 **입력 문자열 그대로**다(정규화하지 않는다).
+ * 여기서 보는 것은 형식뿐이다 — 내부망 주소 차단은 서버가 실제로 요청할 때 `shared/lib/safe-fetch` 가 한다.
+ */
+export const httpUrl = z
+  .string()
+  .check(z.trim(), z.maxLength(HTTP_URL_MAX), z.url({ protocol: /^https?$/ }))

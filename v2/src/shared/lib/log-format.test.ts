@@ -169,6 +169,9 @@ describe('formatLogLine', () => {
       method: 'POST',
       status: 500,
       code: 'P2002',
+      host: 'shop.example.com',
+      rule: 'resolved-ip',
+      hop: 1,
       errorName: 'PrismaClientKnownRequestError',
       message: 'Unique constraint failed',
       durationMs: 12.5,
@@ -187,6 +190,9 @@ describe('formatLogLine', () => {
       method: 'POST',
       status: 500,
       code: 'P2002',
+      host: 'shop.example.com',
+      rule: 'resolved-ip',
+      hop: 1,
       errorName: 'PrismaClientKnownRequestError',
       message: 'Unique constraint failed',
       durationMs: 12.5,
@@ -194,6 +200,50 @@ describe('formatLogLine', () => {
       details: [{ path: 'title', code: 'too_big' }],
       meta: { target: ['email'], modelName: 'User' },
     })
+  })
+
+  it('rule 은 짧은 문자열(마스킹·100자), hop 은 유한한 숫자만 (L6)', () => {
+    const parsed = JSON.parse(
+      formatLogLine({ event: 'x', rule: 'port '.repeat(60), hop: Number.NaN }),
+    )
+    // 긴 토큰은 redact 가 가린다 — 짧은 단어로 길이 상한만 본다
+    expect(parsed.rule).toHaveLength(100)
+    expect(parsed).not.toHaveProperty('hop')
+
+    const leaked = JSON.parse(
+      formatLogLine({ event: 'x', rule: 'user@example.com', hop: '1' as unknown as number }),
+    )
+    expect(leaked.rule).not.toContain('user@example.com')
+    expect(leaked).not.toHaveProperty('hop')
+  })
+
+  it.each([
+    ['도메인', 'shop.example.com', 'shop.example.com'],
+    ['대문자는 소문자로', 'Shop.Example.COM', 'shop.example.com'],
+    ['퓨니코드', 'xn--bj0bj06e.example.com', 'xn--bj0bj06e.example.com'],
+    ['IPv4', '203.0.113.7', '203.0.113.7'],
+    ['IPv6', '[2001:db8::1]', '[2001:db8::1]'],
+  ])('host — %s', (_name, host, expected) => {
+    expect(JSON.parse(formatLogLine({ event: 'e', host })).host).toBe(expected)
+  })
+
+  it.each([
+    ['URL 전체', 'https://shop.example.com/p/1'],
+    ['경로 포함', 'shop.example.com/orders/1'],
+    ['쿼리 포함', 'shop.example.com?token=abc'],
+    ['userinfo 포함', 'user@shop.example.com'],
+    ['공백·줄바꿈', 'shop.example.com\n{"level":"error"}'],
+    ['빈 문자열', ''],
+    ['253자 초과', `${'a'.repeat(250)}.com`],
+    ['문자열 아님', 42],
+  ])('host — %s 는 통째로 버린다', (_name, host) => {
+    const parsed = JSON.parse(formatLogLine({ event: 'e', host: host as string }))
+    expect(parsed).toEqual({ level: 'info', event: 'e' })
+  })
+
+  it('host 도 마스킹 규칙을 거친다 — DB 호스트는 남지 않는다', () => {
+    const parsed = JSON.parse(formatLogLine({ event: 'e', host: 'ep-cool-name-123.aws.neon.tech' }))
+    expect(parsed.host).toBe('***.neon.tech')
   })
 
   it('허용 목록 밖의 키(password·cookie·body·user·headers·email)는 이름이 무엇이든 버린다', () => {

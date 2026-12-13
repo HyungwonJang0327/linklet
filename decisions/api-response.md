@@ -69,3 +69,4 @@
 - 2026-09-27 최초 결정 (사용자: 추천대로)
 - 2026-11-11 R7 id 생성 방식 UUID v7 로 확정 (db-migration M5)
 - 2026-11-23 예외 기록: `/api/auth/[...all]`(Better Auth, F08)은 SDK 의 응답 형태를 그대로 쓴다 — 클라이언트 SDK 가 그 형태를 기대하고, 우리 fetch 클라이언트가 호출하지 않는다. 그 밖의 `app/api/*` 는 변함없이 `{ data } | { error }`
+- 2026-12-12 429 메모: `/api/auth/*` 의 429 는 위 예외대로 Better Auth 형태(`{ message }` + `X-Retry-After`), Vercel WAF 의 429 는 본문 형식이 정해져 있지 않다. 클라이언트는 본문과 상관없이 HTTP 429 를 `RATE_LIMITED` 로 다룬다. 우리 코드가 내는 429 는 `{ error: { code: 'RATE_LIMITED' } }` + `Retry-After` (`link-preview.md` R2·R6)

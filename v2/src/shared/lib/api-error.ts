@@ -36,6 +36,14 @@ export function isRetryable(code: ErrorCode): boolean {
   return ERROR_CODE_TABLE[code].retryable
 }
 
+export type AppErrorOptions = { retryAfterSeconds?: number }
+
+/** 유한한 수만 받아 1 이상의 정수(올림)로 — 0·음수·소수가 헤더에 그대로 나가지 않게 */
+function normalizeRetryAfter(seconds: number | undefined): number | undefined {
+  if (seconds === undefined || !Number.isFinite(seconds)) return undefined
+  return Math.max(1, Math.ceil(seconds))
+}
+
 /**
  * 예상된 실패. 서비스가 throw 하면 응답 헬퍼가 그대로 `{ error }` 로 바꾼다. 그 외 예외는 전부 500 INTERNAL.
  * message 는 항상 코드 표의 고정 문구 — 사용자 입력·DB 값·업스트림 메시지가 본문에 섞일 경로를 구조로 막는다 (H8).
@@ -45,13 +53,19 @@ export class AppError extends Error {
   readonly code: ErrorCode
   readonly status: number
   readonly details: FieldError[] | undefined
+  /**
+   * 다시 시도할 수 있을 때까지 남은 초 — 응답 헬퍼가 `Retry-After` 헤더로 내보낸다(본문에는 넣지 않는다).
+   * `RATE_LIMITED` 가 쓴다(decisions/link-preview.md R2). 1 이상의 정수로 맞춘다
+   */
+  readonly retryAfterSeconds: number | undefined
 
-  constructor(code: ErrorCode, details?: FieldError[]) {
+  constructor(code: ErrorCode, details?: FieldError[], options?: AppErrorOptions) {
     super(ERROR_CODE_TABLE[code].message)
     this.name = 'AppError'
     this.code = code
     this.status = statusOf(code)
     this.details = details
+    this.retryAfterSeconds = normalizeRetryAfter(options?.retryAfterSeconds)
   }
 }
 

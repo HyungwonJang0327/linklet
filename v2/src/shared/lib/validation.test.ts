@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { AppError, ERROR_CODE_TABLE } from './api-error'
-import { FIELD_PATH_MAX, parseOrThrow, toFieldErrors } from './validation'
+import { FIELD_PATH_MAX, HTTP_URL_MAX, httpUrl, parseOrThrow, toFieldErrors } from './validation'
 
 // decisions/api-response.md V2 — 검증 실패는 400 VALIDATION_FAILED + details[{ path, code }]
 
@@ -108,5 +108,68 @@ describe('parseOrThrow', () => {
     expect(JSON.stringify({ message: caught?.message, details: caught?.details })).not.toContain(
       secret,
     )
+  })
+})
+
+describe('httpUrl', () => {
+  const codesOf = (value: unknown) => issuesOf(httpUrl, value).map((issue) => issue.code)
+
+  it.each([
+    'https://shop.example.com/p/1',
+    'http://shop.example.com/p/1',
+    'HTTPS://Shop.Example.com',
+    'https://shop.example.com:8443/p?id=1&color=red#detail',
+    'https://한글.example.com/상품/1',
+    'https://shop.example.com/a%20b',
+  ])('%s 통과 — 입력 그대로', (value) => {
+    expect(z.parse(httpUrl, value)).toBe(value)
+  })
+
+  it('앞뒤 공백·줄바꿈은 지운다', () => {
+    expect(z.parse(httpUrl, '  https://shop.example.com/p/1\n')).toBe(
+      'https://shop.example.com/p/1',
+    )
+  })
+
+  it.each([
+    ['스킴 없음', 'shop.example.com/p/1'],
+    ['ftp', 'ftp://shop.example.com/a'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:text/html,<p>x</p>'],
+    ['file:', 'file:///etc/passwd'],
+    ['mailto:', 'mailto:someone@example.com'],
+    ['호스트 없음', 'https://'],
+    ['슬래시 없는 스킴', 'https:shop.example.com'],
+    ['문장', '이 상품 사 줘'],
+    ['빈 문자열', ''],
+    ['공백뿐', '   '],
+  ])('%s → invalid_format', (_name, value) => {
+    expect(codesOf(value)).toEqual(['invalid_format'])
+  })
+
+  it.each([
+    ['숫자', 1],
+    ['null', null],
+    ['undefined', undefined],
+    ['객체', { href: 'https://shop.example.com' }],
+  ])('문자열이 아니면(%s) invalid_type', (_name, value) => {
+    expect(codesOf(value)).toEqual(['invalid_type'])
+  })
+
+  it('길이 상한 — 정확히 상한은 통과, 한 글자 넘으면 too_big', () => {
+    const base = 'https://shop.example.com/'
+    const atLimit = base + 'a'.repeat(HTTP_URL_MAX - base.length)
+    expect(z.parse(httpUrl, atLimit)).toHaveLength(HTTP_URL_MAX)
+    expect(codesOf(`${atLimit}a`)).toEqual(['too_big'])
+  })
+
+  it('길이는 공백을 지운 뒤에 잰다', () => {
+    const base = 'https://shop.example.com/'
+    const atLimit = base + 'a'.repeat(HTTP_URL_MAX - base.length)
+    expect(z.parse(httpUrl, `   ${atLimit}   `)).toBe(atLimit)
+  })
+
+  it('내부망 주소도 형식은 통과한다 — 차단은 safe-fetch 가 한다', () => {
+    expect(z.parse(httpUrl, 'http://127.0.0.1/admin')).toBe('http://127.0.0.1/admin')
   })
 })

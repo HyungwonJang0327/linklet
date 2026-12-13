@@ -65,6 +65,26 @@ describe('AppError', () => {
     )
   })
 
+  it.each([
+    [42, 42],
+    [0.2, 1],
+    [59.01, 60],
+    [0, 1],
+    [-5, 1],
+  ])('retryAfterSeconds %s → %s (1 이상의 정수로 올림)', (input, expected) => {
+    const error = new AppError('RATE_LIMITED', undefined, { retryAfterSeconds: input })
+    expect(error.retryAfterSeconds).toBe(expected)
+  })
+
+  it.each([undefined, Number.NaN, Number.POSITIVE_INFINITY])(
+    'retryAfterSeconds %s → 없음',
+    (input) => {
+      const error = new AppError('RATE_LIMITED', undefined, { retryAfterSeconds: input })
+      expect(error.retryAfterSeconds).toBeUndefined()
+      expect(new AppError('RATE_LIMITED').retryAfterSeconds).toBeUndefined()
+    },
+  )
+
   it('details 를 받으면 그대로 보존하고, 없으면 undefined 다', () => {
     const details = [{ path: 'productUrl', code: 'invalid_url' }]
     expect(new AppError('VALIDATION_FAILED', details).details).toEqual(details)

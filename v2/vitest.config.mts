@@ -46,6 +46,8 @@ export default defineConfig({
         'src/shared/lib/**/*.ts',
         'src/features/*/schema.ts',
         'src/features/*/server/service.ts',
+        // 파서처럼 서비스 밖에 둔 도메인 로직 폴더(testing T4, 2026-12-12 추가)
+        'src/features/*/server/parser/**/*.ts',
       ],
       exclude: ['**/*.test.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },

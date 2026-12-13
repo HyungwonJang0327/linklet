@@ -5,7 +5,8 @@
     "title": "원목 스툴 45",
     "description": "원목 스툴. 높이 45cm.",
     "imageUrl": "https://example-shop.test/catalog/chairs/images/stool-900.jpg",
-    "price": "₩45,000",
+    "price": "45000",
+    "currency": "KRW",
     "siteName": "example-shop.test"
   }
 }

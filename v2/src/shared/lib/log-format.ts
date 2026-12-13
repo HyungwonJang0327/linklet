@@ -30,6 +30,15 @@ export type LogFields = {
   status?: number
   /** 에러 코드 문자열 (Prisma `P2002`, pg `23505`, Node `ECONNREFUSED`) */
   code?: string
+  /**
+   * 외부 요청 대상의 호스트명만(`shop.example.com`) — 경로·쿼리·포트·userinfo 는 넣지 않는다.
+   * **사용자 식별자와 같은 줄에 넣지 않는다**: 묶이면 "누가 어느 사이트를 봤는지" 기록이 된다(decisions/link-preview.md L1)
+   */
+  host?: string
+  /** 외부 요청이 정책에 막혔을 때 걸린 규칙 종류(`port`·`resolved-ip` 등) — 차단된 IP·범위 값은 넣지 않는다(link-preview L6) */
+  rule?: string
+  /** 몇 번째 hop 에서 일어났는지 — 0 은 처음 주소, 1 이상은 리다이렉트 대상(link-preview L6) */
+  hop?: number
   errorName?: string
   message?: string
   durationMs?: number
@@ -48,6 +57,9 @@ export const LOG_ALLOWED_KEYS = [
   'method',
   'status',
   'code',
+  'host',
+  'rule',
+  'hop',
   'errorName',
   'message',
   'durationMs',
@@ -126,12 +138,18 @@ export function formatLogLine(fields: LogFields): string {
           if (isLogLevel(value)) out.level = value
           break
         case 'status':
+        case 'hop':
         case 'durationMs':
           if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
           break
         case 'route':
           if (typeof value === 'string') out.route = redact(stripQuery(value)).slice(0, ROUTE_MAX)
           break
+        case 'host': {
+          const host = pickHost(value)
+          if (host !== undefined) out.host = host
+          break
+        }
         case 'message':
           if (typeof value === 'string') out.message = normalizeMessage(value)
           break
@@ -147,7 +165,7 @@ export function formatLogLine(fields: LogFields): string {
           break
         }
         default:
-          // event · requestId · method · code · errorName — 짧은 문자열
+          // event · requestId · method · code · rule · errorName — 짧은 문자열
           if (typeof value === 'string') out[key] = redact(value).slice(0, SHORT_MAX)
       }
     }
@@ -159,6 +177,19 @@ export function formatLogLine(fields: LogFields): string {
 }
 
 // ---- 내부 ----
+
+/** DNS 이름 최대 길이 */
+const HOST_MAX = 253
+
+/**
+ * 호스트명 모양일 때만 남긴다 — 영숫자·`.`·`-`·`_` 와 IPv6 표기(`[`·`]`·`:`). 소문자로.
+ * 경로·쿼리·공백·`@` 가 섞였으면(URL 전체를 잘못 넘긴 경우) 통째로 버린다. 마스킹 규칙도 그대로 거친다.
+ */
+function pickHost(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length === 0 || value.length > HOST_MAX) return undefined
+  if (!/^[A-Za-z0-9._\-[\]:]+$/.test(value)) return undefined
+  return redact(value.toLowerCase())
+}
 
 function isLogLevel(value: unknown): value is LogLevel {
   return typeof value === 'string' && (LOG_LEVELS as readonly string[]).includes(value)

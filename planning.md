@@ -39,7 +39,7 @@
 | 입력 검증 | Zod | 4.x |
 | 서버 상태·스타일 | TanStack Query / Tailwind CSS | 5.x / 4.x |
 | 이미지 저장소 | Cloudflare R2 | — |
-| 요청 빈도 제한 | Vercel WAF(`/api/link-previews`) + Better Auth 내장 | — |
+| 요청 빈도 제한 | Vercel WAF(`/api/link-previews`) + Better Auth 내장(DB 저장) + `/api/link-previews` 사용자별 코드 측 제한 | — |
 | 테스트 | Vitest / Playwright | 최신 / 1.63.x |
 | 에러 모니터링 | Sentry (Developer 무료 플랜) | @sentry/nextjs 11.x |
 | 아이콘 | lucide-react | 1.x |
@@ -80,6 +80,10 @@
 | 아키텍처 | 기능별 폴더, REST + TanStack Query, 권한은 서비스 한 곳, ESLint import 경계 | architecture.md |
 | 에러 응답 | `{ error: { code, message, details? } }`, `AppError`, code 기반 재시도·문구 | error-handling.md |
 | 권한 판정 | 서비스는 요청자(Requester)를 받고 판정 함수 5종만 사용. 관리자는 소유자가 아니다(제재=삭제·차단만, impersonation 끔), 차단 중 세션은 비로그인(차단은 플러그인 API 로만), 타인 리소스는 비공개 404·공개 403 | authorization.md |
+| safe-fetch (F11) | 해석된 IP 를 `BlockList` 명시 목록으로 판정(mapped 포함), http(s)·포트 80/443 만·userinfo 거부, 검사한 IP 로 접속 고정(undici `lookup`), `manual` 리다이렉트 ≤3 hop 전부 재검사, 2 MB 잘라 파싱·8 초·재시도 없음, `text/html`·xhtml 만 + charset 복호화, 기존 Chrome UA 유지, 테스트용 우회 없음 | link-preview.md |
+| HTML 파서 (F18) | cheerio ^1.2.0 기본 진입점(parse5 — 기존과 같은 트리), DOM 질의만(`fromURL` 등 금지), `@types/cheerio` 없음, 파서 폴더 안에서만 import. 파싱 상한(H5): 트리 깊이 256·foster parenting 형제 1000·노드 10만 에서 멈추고 앞부분만 질의 | link-preview.md |
+| 파서 결함 처리 (F18) | 결함 16개 전부 고침(셀렉터·우선순위만 유지). 가격은 숫자·통화 분리(`원`·`₩` KRW, `$` USD·`¥` JPY 가정, 통화 모르면 `currency` 만 null), 범위는 첫 값, `@graph`·microdata `content` 지원, 이중 디코드 제거, 빈 결과는 200 + null, 범용 이미지 fallback(첫 `img`) 제거, 이미지 URL 은 `new URL` 로 해석 | link-preview.md |
+| 요청 빈도 제한 범위 (F12) | `/api/link-previews` 사용자별 60 초 20 회(Postgres 전용 테이블, upsert 한 문장, 인터페이스 뒤), 초과 시 429 `RATE_LIMITED` + `Retry-After`. Better Auth 는 `storage: 'database'` + 기본 창. 클라이언트는 본문과 상관없이 429 → `RATE_LIMITED`. WAF 수치는 첫 배포 때 | link-preview.md |
 | 로그 | 예상 못한 실패만, 구조화 로그 + Sentry, 개인정보 금지 | error-handling.md |
 | 정상 응답 | `{ data }` / `{ data, nextCursor }`, 커서, 빈 배열, 204, null 명시, 문자열 id | api-response.md |
 | 공유 URL | `/w/{shareId}` — PK와 별도 공유 전용 ID, 재발급 가능 | api-response.md |

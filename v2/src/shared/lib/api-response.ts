@@ -42,7 +42,12 @@ export function fail(error: AppError): NextResponse<ApiErrorBody> {
         ? { code: error.code, message: error.message }
         : { code: error.code, message: error.message, details: error.details },
   }
-  return NextResponse.json(body, { status: error.status })
+  // 다시 시도 시점은 본문이 아니라 표준 헤더로(R2). 그 밖의 헤더는 받지 않는다
+  const headers =
+    error.retryAfterSeconds === undefined
+      ? undefined
+      : { 'Retry-After': String(error.retryAfterSeconds) }
+  return NextResponse.json(body, { status: error.status, headers })
 }
 
 export type UnexpectedErrorHandler = (error: unknown) => void

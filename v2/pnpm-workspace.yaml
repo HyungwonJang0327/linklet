@@ -1,3 +1,5 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+patchedDependencies:
+  parse5@7.3.0: patches/parse5@7.3.0.patch
