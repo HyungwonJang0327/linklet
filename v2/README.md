@@ -32,6 +32,13 @@ pnpm db:test:down     # 테스트 DB 만 정리 (tmpfs 라 데이터도 사라�
 - Prisma CLI(`prisma.config.ts`)는 `.env` 를 자동 로드하지 않아 `.env.local` → `.env` 순서로 직접 읽는다(셸 값 우선). 생성 클라이언트 `src/generated/prisma` 는 커밋하지 않고 `pnpm db:generate`(install 뒤 `postinstall` 포함)로 만든다
 - "테스트마다 깨끗한 DB"(T5)는 컨테이너가 아니라 테스트 setup 의 책임이다 (마이그레이션 적용 후 테이블 비우기 — F02 통합 테스트에서 확정)
 
+## API 명세서 (`pnpm openapi`)
+
+- `src/openapi/document.ts` 가 요청(`features/{x}/schema.ts`)·응답(`dto.ts`) Zod 스키마로 OpenAPI 3.1 문서를 조립하고, `v2/openapi.json` 에 커밋한다(`decisions/api-spec.md`)
+- 스키마·API 를 바꿨으면 `pnpm openapi` 로 파일을 갱신한다. 갱신하지 않으면 `src/openapi/document.test.ts`(파일 스냅숏)가, 새 `route.ts` 를 문서에 넣지 않으면 `routes.test.ts` 가 실패한다. CI 는 갱신하지 않고 실패만 한다
+- 보기: `pnpm dev` 뒤 http://localhost:3000/dev/api-docs (Swagger UI, CDN 없음). **운영 빌드(`next start`·Vercel)에서는 404** — E2E `api-docs.spec.ts` 가 고정
+- `openapi.json` 은 생성물이라 Prettier 대상에서 뺐다(`.prettierignore`)
+
 ## E2E (`pnpm test:e2e`)
 
 근거: `decisions/testing.md` T12(CI 별도 잡)·T13(E2E 서버 DB = 통합 테스트 DB 재사용, 사용자 결정 2026-11-24). Playwright 가 `pnpm build && pnpm start -p 3002` 로 production 빌드를 띄우고(`playwright.config.ts` webServer), 서버는 **통합 테스트와 같은 로컬 Docker 테스트 DB**(`127.0.0.1:5434/linklet_test`)에 붙는다.

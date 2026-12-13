@@ -8,7 +8,8 @@ import type { RateLimiter, RateLimitRule } from '@/shared/lib/rate-limit'
 import { safeFetchHtml, type SafeFetchResult } from '@/shared/lib/safe-fetch'
 import { HTTP_URL_MAX } from '@/shared/lib/validation'
 
-import type { LinkPreviewDto, LinkPreviewInput } from '../schema'
+import type { LinkPreviewDto } from '../dto'
+import type { LinkPreviewInput } from '../schema'
 import { parseLinkPreview } from './parser'
 
 // 링크 미리보기 서비스 — 권한 → 요청 빈도 제한 → 외부 요청(safe-fetch) → 파싱 → DTO.

@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
     // 사용자 결정 2026-11-23). 16.3 실험 플래그(authInterrupts.md). 레이아웃이 직접 그리면 상태가 200 이라 플래그를 켠다
     authInterrupts: true,
   },
+  // 개발 전용 Swagger UI(src/app/dev/api-docs, decisions/api-spec.md D4)는 운영에서 파일을 읽기 전에 404 다.
+  // 그런데 빌드의 파일 추적이 route 의 readFile 경로를 따라 swagger-ui-dist(13 MB)·openapi.json 을 운영 함수에 싣는다 — 빼 둔다
+  outputFileTracingExcludes: {
+    '/dev/api-docs/\\[\\[\\.\\.\\.asset\\]\\]': [
+      './node_modules/swagger-ui-dist/**/*',
+      './node_modules/.pnpm/swagger-ui-dist@*/**/*',
+      './openapi.json',
+    ],
+  },
 }
 
 // Sentry 빌드 플러그인 — FEATURES F06, decisions/error-handling.md E5 (Sentry Next.js manual setup 2026-11-23 확인).

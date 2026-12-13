@@ -1,0 +1,131 @@
+import {
+  createDocument,
+  type ZodOpenApiObject,
+  type ZodOpenApiOperationObject,
+  type ZodOpenApiResponsesObject,
+} from 'zod-openapi'
+import * as z from 'zod/mini'
+
+import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
+import { ERROR_CODE_TABLE, type ErrorCode, statusOf } from '@/shared/lib/api-error'
+import { apiErrorBodySchema, dataBodySchema } from '@/shared/lib/api-schemas'
+
+import packageJson from '../../package.json'
+
+// API 명세서(OpenAPI 3.1) 조립 — decisions/api-spec.md D1~D5.
+// 결과는 v2/openapi.json 에 커밋되고 document.test.ts 가 같은지 확인한다(갱신: pnpm openapi).
+// 앱 런타임은 이 모듈을 import 하지 않는다 — zod-openapi 는 테스트·생성에서만(dev 의존성). `/api/auth/*` 는 범위 밖(Better Auth 형식).
+// 새 API: features/{x}/schema.ts(요청)·dto.ts(응답) → 아래 paths 에 항목 하나 → pnpm openapi
+
+/** 세션 쿠키 이름 — Better Auth 기본. https 에서는 `__Secure-` 접두사가 붙는다 */
+const SESSION_COOKIE = 'better-auth.session_token'
+
+const json = <T extends z.ZodMiniType>(schema: T) => ({ 'application/json': { schema } })
+
+/** 단일 리소스 성공 응답 */
+function okResponse(description: string, data: z.ZodMiniType) {
+  return { description, content: json(dataBodySchema(data)) }
+}
+
+/**
+ * 이 API 가 낼 수 있는 실패 코드들 → 상태별 응답. 설명은 코드 목록과 사용처. `INTERNAL`(예상 못한 실패)은 모든 API 에 붙는다.
+ * 429 는 `Retry-After` 헤더를 함께 문서화한다(link-preview R2).
+ */
+function errorResponses(codes: Partial<Record<ErrorCode, string>>): ZodOpenApiResponsesObject {
+  const byStatus = new Map<number, string[]>()
+  for (const [code, when] of Object.entries({ ...codes, INTERNAL: '예상 못한 실패' })) {
+    const status = statusOf(code as ErrorCode)
+    byStatus.set(status, [...(byStatus.get(status) ?? []), `\`${code}\` — ${when}`])
+  }
+  const responses: ZodOpenApiResponsesObject = {}
+  for (const [status, lines] of [...byStatus].sort(([a], [b]) => a - b)) {
+    responses[`${status}` as `${4 | 5}${string}`] = {
+      description: lines.join('\n\n'),
+      content: json(apiErrorBodySchema),
+      ...(status === ERROR_CODE_TABLE.RATE_LIMITED.status && {
+        headers: z.object({
+          // 우리 코드의 429 는 항상 보내지만 WAF 의 429 에는 없을 수 있다(link-preview R6)
+          'Retry-After': z.optional(
+            z
+              .int()
+              .check(
+                z.minimum(1),
+                z.meta({ description: '다시 시도할 수 있을 때까지 남은 초 (1 이상의 정수)' }),
+              ),
+          ),
+        }),
+      }),
+    }
+  }
+  return responses
+}
+
+const loginRequired = {
+  security: [{ sessionCookie: [] }],
+} satisfies Partial<ZodOpenApiOperationObject>
+
+/** 헬스 체크 응답 — 인프라 API 라 기능 폴더가 없어 여기에 둔다(FEATURES I01) */
+const healthDtoSchema = z.object({ status: z.literal('ok') }).check(z.meta({ id: 'HealthDto' }))
+
+const paths: ZodOpenApiObject['paths'] = {
+  '/api/health': {
+    get: {
+      operationId: 'getHealth',
+      summary: '헬스 체크',
+      description: 'DB 에 `SELECT 1` 이 성공하면 200. 외부 업타임 모니터용 — 캐시하지 않는다(I01).',
+      tags: ['infra'],
+      responses: {
+        '200': okResponse('정상', healthDtoSchema),
+        ...errorResponses({ UNAVAILABLE: 'DB 에 닿지 못함 (DB 메시지는 본문에 넣지 않는다)' }),
+      },
+    },
+  },
+  '/api/link-previews': {
+    post: {
+      operationId: 'createLinkPreview',
+      summary: '링크 미리보기',
+      description:
+        '상품 링크의 제목·설명·이미지·사이트명·가격을 읽는다(F11·F18). 조회지만 URL 을 쿼리스트링에 남기지 않으려고 POST.\n\n' +
+        '순서: 본문 검증 → 로그인 → 사용자별 빈도 제한(60 초 20 회) → 외부 요청. 못 찾은 값은 null 이고 실패가 아니다.',
+      tags: ['link-preview'],
+      ...loginRequired,
+      requestBody: { required: true, content: json(linkPreviewInputSchema) },
+      responses: {
+        '200': okResponse('미리보기', linkPreviewDtoSchema),
+        ...errorResponses({
+          VALIDATION_FAILED:
+            '본문 형식 오류(`invalid_format` 등), 또는 내부망 등 차단된 주소(`details[].code: not_allowed` — 차단 이유는 알려주지 않는다)',
+          UNAUTHENTICATED: '로그인 필요',
+          RATE_LIMITED:
+            '사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)',
+          UPSTREAM_FAILED: '대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과',
+        }),
+      },
+    },
+  },
+}
+
+/** 지금 코드의 API 명세서. 같은 입력이면 항상 같은 결과(정렬·순서 고정) — 스냅숏 비교가 흔들리지 않게 */
+export function buildOpenApiDocument() {
+  return createDocument({
+    openapi: '3.1.0',
+    info: {
+      title: 'Linklet v2 API',
+      version: packageJson.version,
+      description:
+        '응답은 `{ data }`·`{ data, nextCursor }`·`{ error }` 셋뿐이다(decisions/api-response.md). ' +
+        '실패 code 는 화면에서 `errors.{CODE}` 문구로 바꾼다(error-handling E3). `/api/auth/*` 는 Better Auth 형식이라 여기 없다.',
+    },
+    components: {
+      securitySchemes: {
+        sessionCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: SESSION_COOKIE,
+          description: `Better Auth 세션 쿠키. https 에서는 \`__Secure-${SESSION_COOKIE}\``,
+        },
+      },
+    },
+    paths,
+  })
+}

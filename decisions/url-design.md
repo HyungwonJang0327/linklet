@@ -35,7 +35,7 @@
 | `GET·PATCH·DELETE /api/wishlists/{id}` | 상세 · 수정 · 삭제 |
 | `POST /api/wishlists/{id}/items` | 아이템 추가 |
 | `PUT /api/wishlists/{id}/items/order` | 순서 변경 (`{ itemIds }`) |
-| `PATCH·DELETE /api/items/{id}` | 수정(받음 표시 `{ isCompleted }` 포함) · 삭제 |
+| `PATCH·DELETE /api/items/{id}` | 수정(받음 표시 `{ isReceived }` 포함) · 삭제 |
 | `POST /api/wishlists/{id}/share-id` | 공유 링크 재발급 |
 | `POST /api/link-previews` | URL 메타데이터 추출 (기존 `/api/metadata`) |
 | `POST /api/uploads` | 이미지 업로드 (기존 `/api/image`) |
@@ -68,3 +68,4 @@
 ## 갱신 이력
 
 - 2026-09-27 최초 결정 (사용자: 추천대로)
+- 2026-12-13 API 표 `{ isCompleted }` → `{ isReceived }` 정정(도메인 용어표 — 리뉴얼 전 이름이 남아 있었다). 요청·응답 세부는 OpenAPI 가 기준(api-spec)

@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --project unit --project integration",
     "test:budget": "vitest run --project budget",
+    "openapi": "vitest run src/openapi/document.test.ts --project unit --update=all",
     "test:e2e": "playwright test",
     "test:e2e:baseline": "BASELINE=1 playwright test --project=baseline",
     "db:up": "docker compose up -d --wait",
@@ -55,9 +56,11 @@
     "eslint-config-prettier": "10.1.8",
     "prettier": "3.9.9",
     "prisma": "7.10.0",
+    "swagger-ui-dist": "5.36.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "5.0.2"
+    "vitest": "5.0.2",
+    "zod-openapi": "6.0.3"
   },
   "packageManager": "pnpm@10.34.5",
   "engines": {

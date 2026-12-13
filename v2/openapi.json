@@ -1,0 +1,354 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Linklet v2 API",
+    "version": "0.1.0",
+    "description": "응답은 `{ data }`·`{ data, nextCursor }`·`{ error }` 셋뿐이다(decisions/api-response.md). 실패 code 는 화면에서 `errors.{CODE}` 문구로 바꾼다(error-handling E3). `/api/auth/*` 는 Better Auth 형식이라 여기 없다."
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "헬스 체크",
+        "description": "DB 에 `SELECT 1` 이 성공하면 200. 외부 업타임 모니터용 — 캐시하지 않는다(I01).",
+        "tags": [
+          "infra"
+        ],
+        "responses": {
+          "200": {
+            "description": "정상",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/HealthDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`UNAVAILABLE` — DB 에 닿지 못함 (DB 메시지는 본문에 넣지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/link-previews": {
+      "post": {
+        "operationId": "createLinkPreview",
+        "summary": "링크 미리보기",
+        "description": "상품 링크의 제목·설명·이미지·사이트명·가격을 읽는다(F11·F18). 조회지만 URL 을 쿼리스트링에 남기지 않으려고 POST.\n\n순서: 본문 검증 → 로그인 → 사용자별 빈도 제한(60 초 20 회) → 외부 요청. 못 찾은 값은 null 이고 실패가 아니다.",
+        "tags": [
+          "link-preview"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri",
+                    "description": "상품 링크 — http(s) 만, 앞뒤 공백 제거, 최대 2048 자"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "미리보기",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LinkPreviewDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — 본문 형식 오류(`invalid_format` 등), 또는 내부망 등 차단된 주소(`details[].code: not_allowed` — 차단 이유는 알려주지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED` — 사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "다시 시도할 수 있을 때까지 남은 초 (1 이상의 정수)"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`UPSTREAM_FAILED` — 대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "UNAUTHENTICATED",
+                  "FORBIDDEN",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "LIMIT_REACHED",
+                  "RATE_LIMITED",
+                  "UPSTREAM_FAILED",
+                  "INTERNAL",
+                  "UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "개발자용 고정 영어 문구 — 화면에 쓰지 않는다(code 로 사전 문구)"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "입력 필드 경로 — 예: `url`"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "실패 이유 코드 — 예: `invalid_format`·`not_allowed`"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false,
+        "description": "실패 응답 (error-handling E1)"
+      },
+      "LinkPreviewDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "리다이렉트를 따라간 뒤의 최종 주소"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "최대 200 자(코드 포인트)"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "최대 1000 자(코드 포인트)"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "절대 http(s) URL"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "최대 100 자(코드 포인트)"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d+(?:\\.\\d{1,2})?$",
+                "description": "천 단위 구분자가 없는 10진 문자열 — `\"59000\"`·`\"1299.50\"`. 숫자 타입이 아니다(Decimal 정밀도)",
+                "examples": [
+                  "59000",
+                  "1299.50"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$",
+                "description": "ISO 4217 — `\"KRW\"`. 가격이 있어도 통화를 못 정하면 null, 가격이 null 이면 항상 null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "description",
+          "imageUrl",
+          "siteName",
+          "price",
+          "currency"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Better Auth 세션 쿠키. https 에서는 `__Secure-better-auth.session_token`"
+      }
+    }
+  }
+}
