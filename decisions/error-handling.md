@@ -83,6 +83,16 @@ type FieldError = { path: string; code: string }   // 검증 실패 시 필드�
 
 - ErrorLog 테이블·관리자 에러 화면·`logError` 는 v2로 옮기지 않는다. E5(Sentry)가 대체
 
+### E7. 쓰기 요청 출처 검사 (CSRF 방어선, 2026-12-13)
+
+- `createHandler`(`server/api-handler.ts`)가 **`POST`·`PUT`·`PATCH`·`DELETE`** 요청에서 핸들러보다 먼저 검사한다. `GET`·`HEAD` 는 검사하지 않는다(쓰기 없음 — url-design). `/api/auth/*` 는 Better Auth 자체 Origin 검사(`trustedOrigins`)가 맡는다
+- 거부(`403 FORBIDDEN`, 본문은 E1 고정 문구):
+  1. `Sec-Fetch-Site` 가 `cross-site` 또는 `same-site`(다른 하위 도메인 — 출처가 다르다)
+  2. `Origin` 이 있는데 `"null"`·URL 이 아님, 또는 그 host 가 요청 host(`x-forwarded-host` 첫 값, 없으면 `host`)와 다름 — Next 16 Server Actions 의 비교 방식과 같다(`next/dist/server/app-render/action-handler.js`)
+- 통과: 두 헤더가 모두 없는 요청(curl·서버 간·Playwright API 요청) — 사용자 브라우저의 쿠키를 쓸 수 없어 CSRF 가 될 수 없다. 최신 브라우저는 `GET`·`HEAD` 가 아닌 요청에 `Origin` 을 항상 붙인다
+- 비교 대상은 고정 앱 주소(`NEXT_PUBLIC_APP_URL`)가 아니라 **요청 host** — 배포마다 주소가 바뀌는 Vercel 프리뷰에서도 동작
+- 거부는 예상된 실패라 로그를 남기지 않는다(E2)
+
 ## 이유
 
 - 현재 에러 응답 형태 6종 이상, 내부 에러 메시지 노출(`details: error.message`), 예상/예상 못한 실패 구분 없음, 에러 경계 없음(프레임워크 기본 흰 화면), 기록되지 않는 ErrorLog — AUDIT H7·H8, M-규약 위반
@@ -95,6 +105,7 @@ type FieldError = { path: string; code: string }   // 검증 실패 시 필드�
 - E1: RFC 9457 problem+json — 표준이지만 필드가 많고 이 앱의 소비자는 자체 프론트뿐 / `{ success:false, error }` — 성공 응답까지 감싸야 해서 정상 응답 형태 결정과 얽힘
 - E2: `Result` 타입 반환 — 호출부마다 분기 코드가 늘어남
 - E4: 섹션 단위 경계 남발 — 4상태 에러 상태와 역할 중복 / 앱 전체 하나 — 공유 페이지 에러가 앱 전체를 무너뜨림
+- E7: 넣지 않음(`SameSite=Lax` 쿠키 + JSON 본문만 받기 두 겹) — 지금은 충분하지만 `multipart` 업로드(F20)처럼 사전 요청 없이 보낼 수 있는 본문이 생기면 한 겹만 남는다 / `Origin` 필수 + 고정 허용 목록 — 비브라우저 요청까지 막는 것은 이득이 없고, 프리뷰 주소에서 쓰기가 막힌다
 - E5: 구조화 로그만 — 추천안이었으나 보관 기간 문제로 사용자가 Sentry 추가 선택 / DB ErrorLog — 용량 소모, 한 번도 동작하지 않음
 
 ## 확장 지점
@@ -117,3 +128,4 @@ type FieldError = { path: string; code: string }   // 검증 실패 시 필드�
 - 2026-12-13 E5 외부 요청 추적 헤더·서버 fetch breadcrumb 끔 — security-reviewer M-1 실측 (사용자: 추천안)
 - 2026-12-13 E5 보강 — node:http 나가는 요청 breadcrumb 도 끔(security-reviewer 재검토 L-a 실측, 사용자: 추천대로). 기각 그대로: `beforeBreadcrumb` 에서 http 분류 전부 버림(범위 과다 — 통합 옵션이 나가는 요청만 정확히 끈다)
 - 2026-12-13 클라이언트 전용 코드 `NETWORK`(응답 없음)·`UNKNOWN`(우리 스키마가 아닌 4xx·형식 어긋난 응답)과 비스키마 응답 매핑은 `fetch-client.md` C2·C4 로 정했다 — E1 표에는 넣지 않는다(서버가 내는 코드가 아님). 2026-11-23 항목의 후속
+- 2026-12-13 E7 쓰기 요청 출처 검사 추가 — security-reviewer Phase 3 L-5("Phase 4 첫 쓰기 API 전") 결정 (사용자: 추천대로 — `Sec-Fetch-Site`·`Origin` 검사, 두 헤더 없으면 통과, 요청 host 와 비교). `same-site` 도 거부하는 것은 판정 2(출처가 다르면 거부)와 맞춘 것
