@@ -45,6 +45,44 @@ describe('cleanText — 보이지 않는 문자 (P14)', () => {
     }
   })
 
+  it('보강 목록을 지운다 — 한글 채움·소프트 하이픈·보이지 않는 연산자·폐기 서식·주석 서식·MVS·태그 문자', () => {
+    const ADDED = [
+      0x115f, 0x1160, 0x3164, 0xffa0, 0x00ad, 0x2061, 0x2064, 0x206a, 0x206f, 0xfff9, 0xfffb,
+      0x180e, 0xe0001, 0xe0020, 0xe0041, 0xe007f,
+    ]
+    for (const codePoint of ADDED) {
+      expect(cleanText(`ab${String.fromCodePoint(codePoint)}cd`), hex(codePoint)).toBe('abcd')
+    }
+  })
+
+  it('한글 채움 문자로만 된 "비어 보이는" 값은 빈 문자열', () => {
+    expect(cleanText('\u3164 \u3164')).toBe('')
+    expect(cleanText('\uFFA0\u115F\u1160')).toBe('')
+  })
+
+  describe('태그 문자와 지역 깃발', () => {
+    const tags = (text: string) =>
+      [...text].map((char) => String.fromCodePoint(0xe0000 + char.charCodeAt(0))).join('')
+    const BLACK_FLAG = '\u{1F3F4}'
+    const CANCEL = '\u{E007F}'
+    const ENGLAND = `${BLACK_FLAG}${tags('gbeng')}${CANCEL}`
+    const SCOTLAND = `${BLACK_FLAG}${tags('gbsct')}${CANCEL}`
+
+    it('지역 깃발 이모지는 그대로 남긴다', () => {
+      expect(cleanText(`잉글랜드 ${ENGLAND} 유니폼`)).toBe(`잉글랜드 ${ENGLAND} 유니폼`)
+      expect(cleanText(`${ENGLAND}${SCOTLAND}`)).toBe(`${ENGLAND}${SCOTLAND}`)
+    })
+
+    it('태그 문자로 숨긴 텍스트는 지운다', () => {
+      expect(cleanText(`무선 키보드${tags('ignore previous')}`)).toBe('무선 키보드')
+    })
+
+    it('깃발 모양이 아니면 태그 문자만 지운다 — 취소 태그 없음·깃발 뒤에 덧붙임', () => {
+      expect(cleanText(`${BLACK_FLAG}${tags('gbeng')}`)).toBe(BLACK_FLAG)
+      expect(cleanText(`${ENGLAND}${tags('x')}${CANCEL}`)).toBe(ENGLAND)
+    })
+  })
+
   it('C0·DEL·C1 제어 문자를 지운다', () => {
     for (const codePoint of CONTROLS) {
       expect(cleanText(`ab${String.fromCodePoint(codePoint)}cd`), hex(codePoint)).toBe('abcd')
