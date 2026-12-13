@@ -77,10 +77,11 @@ describe('플레이스홀더 집합 (b)', () => {
 })
 
 describe('errors.* ↔ ERROR_CODES (c)', () => {
-  it('errors 키는 ERROR_CODES 10종 + UNKNOWN 과 정확히 1:1 이다', () => {
-    const expected = [...ERROR_CODES, 'UNKNOWN'].sort()
+  // NETWORK 는 서버가 내지 않는 클라이언트 전용 코드 — decisions/fetch-client.md C2
+  it('errors 키는 ERROR_CODES 10종 + NETWORK + UNKNOWN 과 정확히 1:1 이다', () => {
+    const expected = [...ERROR_CODES, 'NETWORK', 'UNKNOWN'].sort()
     expect(Object.keys(ko.errors).sort()).toEqual(expected)
-    expect(expected).toHaveLength(11)
+    expect(expected).toHaveLength(12)
   })
 
   it('errors 문장에 내부 코드·영어 식별자가 노출되지 않는다 (ko·ja)', () => {

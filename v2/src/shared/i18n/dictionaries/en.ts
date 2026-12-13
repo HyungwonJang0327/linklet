@@ -15,6 +15,7 @@ export const en = {
       "We couldn't load the link details. Check the address or fill them in yourself.",
     INTERNAL: 'Something went wrong. Please try again in a moment.',
     UNAVAILABLE: 'Linklet is briefly unavailable. Please try again in a bit.',
+    NETWORK: 'Please check your internet connection and try again.',
     UNKNOWN: 'Something unexpected happened. Refresh or try again in a moment.',
   },
   common: {
