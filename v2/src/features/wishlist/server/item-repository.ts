@@ -129,3 +129,29 @@ export function deleteItem(id: string, wishlistId: string): Promise<boolean> {
     return true
   })
 }
+
+export type DeleteItemsResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'not_found' }
+  | { readonly ok: false; readonly reason: 'mismatch'; readonly mismatchCount: number }
+
+/**
+ * 여러 개를 한 번에 지운다(W16). 하나라도 이 위시리스트의 아이템이 아니면 **아무것도 지우지 않고** 맞지 않은 개수만 돌려준다.
+ * `itemIds` 는 중복이 없어야 한다(스키마가 보장) — 개수로 비교한다. 잠근 뒤에 세므로 확인과 삭제 사이에 바뀌지 않는다.
+ */
+export function deleteItems(
+  wishlistId: string,
+  itemIds: readonly string[],
+): Promise<DeleteItemsResult> {
+  return db.$transaction(async (tx): Promise<DeleteItemsResult> => {
+    if (!(await lockWishlist(tx, wishlistId))) return { ok: false, reason: 'not_found' }
+
+    const where = { wishlistId, id: { in: [...itemIds] } }
+    const mismatchCount = itemIds.length - (await tx.wishlistItem.count({ where }))
+    if (mismatchCount > 0) return { ok: false, reason: 'mismatch', mismatchCount }
+
+    await tx.wishlistItem.deleteMany({ where })
+    await touchWishlist(tx, wishlistId)
+    return { ok: true }
+  })
+}

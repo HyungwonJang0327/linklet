@@ -224,4 +224,66 @@ describe.skipIf(!reachable)('item repository — 통합 (로컬 테스트 DB, �
       expect(await touched(wishlistId)).toBe(false)
     })
   })
+
+  describe('deleteItems', () => {
+    const PAST = new Date(Date.UTC(2026, 0, 1))
+    const createWithItems = async (count: number) => {
+      const { id, items } = await db.wishlist.create({
+        data: {
+          userId: ownerId,
+          title: '생일',
+          updatedAt: PAST,
+          items: {
+            create: Array.from({ length: count }, (_, position) => ({
+              title: `아이템 ${position}`,
+              productUrl: 'https://shop.example.com/',
+              position,
+            })),
+          },
+        },
+        include: { items: { orderBy: { position: 'asc' } } },
+      })
+      return { id, itemIds: items.map((item) => item.id) }
+    }
+    const touched = async (id: string) =>
+      (await db.wishlist.findUniqueOrThrow({ where: { id } })).updatedAt > PAST
+
+    it('고른 것만 지우고 위시리스트 수정 시각을 올린다', async () => {
+      const { id, itemIds } = await createWithItems(3)
+      expect(await repository.deleteItems(id, itemIds.slice(0, 2))).toEqual({ ok: true })
+      const left = await db.wishlistItem.findMany()
+      expect(left.map((item) => item.id)).toEqual(itemIds.slice(2))
+      expect(await touched(id)).toBe(true)
+    })
+
+    it('없는 id·다른 위시리스트 아이템이 섞이면 개수만 알리고 아무것도 지우지 않는다', async () => {
+      const mine = await createWithItems(2)
+      const another = await createWithItems(1)
+      expect(
+        await repository.deleteItems(mine.id, [...mine.itemIds, ...another.itemIds, MISSING_ID]),
+      ).toEqual({ ok: false, reason: 'mismatch', mismatchCount: 2 })
+      expect(await db.wishlistItem.count()).toBe(3)
+      expect(await touched(mine.id)).toBe(false)
+    })
+
+    it('겹치는 두 요청이 동시에 오면 하나만 성공하고 나머지는 전부 거부된다', async () => {
+      for (let round = 0; round < 5; round++) {
+        const { id, itemIds } = await createWithItems(3)
+        const results = await Promise.all([
+          repository.deleteItems(id, itemIds.slice(0, 2)),
+          repository.deleteItems(id, itemIds.slice(1)),
+        ])
+        expect(results.filter((result) => result.ok)).toHaveLength(1)
+        expect(results).toContainEqual({ ok: false, reason: 'mismatch', mismatchCount: 1 })
+        expect(await db.wishlistItem.count({ where: { wishlistId: id } })).toBe(1)
+      }
+    })
+
+    it('없는 위시리스트 — not_found', async () => {
+      expect(await repository.deleteItems(MISSING_ID, [MISSING_ID])).toEqual({
+        ok: false,
+        reason: 'not_found',
+      })
+    })
+  })
 })
