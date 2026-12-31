@@ -86,3 +86,11 @@ export const storedHttpUrl = z.pipe(
     z.string().check(z.maxLength(HTTP_URL_MAX)),
   ),
 )
+
+/**
+ * UUID 모양인지 — 버전은 보지 않는다(Postgres `uuid` 가 받는 표준 표기). 경로 id 를 DB 에 넘기기 전에 거른다.
+ * 모양이 아니면 없는 리소스와 같이 404 다(decisions/wishlist.md W19)
+ */
+export function isUuid(value: string): boolean {
+  return z.safeParse(z.guid(), value).success
+}
