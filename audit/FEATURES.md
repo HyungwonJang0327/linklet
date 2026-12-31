@@ -35,16 +35,16 @@
 | ID | 기능 | 현재 위치 | 처분 | 이유 | 순서 | 동등성 확인 방법 | 상태 |
 |---|---|---|---|---|---|---|---|
 | F13 | 내 위시리스트 목록 | settings/wishlists, GET /api/wishlists | 개선 | 훅·raw fetch 이원화(M6). 4상태 본보기 화면으로 삼는다 | 6 | E2E: 로딩·비어 있음·에러·정상 4상태, 본인 것만 보임 | 이식 중 (2026-12-31 — 서버 `GET /api/wishlists` 완료: 본인 것만·비로그인 401 통합·E2E. 화면 4상태 E2E 는 화면 뒤) |
-| F14 | 위시리스트 생성 | settings/wishlists/create, POST /api/wishlists | 재설계 | 캐주얼 3분 흐름(완료 기준 10), 생성 시 아이템 한도 우회·비트랜잭션(M2) | 7 | E2E: 로그인 → 링크 붙여 넣기 → 생성 → 공유 링크 복사 3분 이내 | 미착수 |
-| F15 | 공개 설정·기본값 | Wishlist.isPublic | 개선 | 스키마 기본 공개 vs API 기본 비공개 불일치 → **기본 공개(링크 아는 사람만 열람, 목록·검색 노출 없음)** (Q2) | 7 | E2E: 새 위시리스트는 공유 링크로 열림, 비공개 전환 시 공유 페이지 404 | 미착수 |
-| F16 | 카테고리 | WishlistCategory enum 10종 | 재설계 | 인터뷰: 축소 → **계기 3종 `birthday`·`occasion`·`someday` 선택 입력, 미선택은 `null`·칩 없음, 생성 흐름에서는 묻지 않음** (Q3, 2026-11-08 `decisions/category.md`) | 7 | E2E: 카테고리 미선택 생성 가능, 선택 시 3개 언어로 표시(키 노출 없음) | 미착수 |
+| F14 | 위시리스트 생성 | settings/wishlists/create, POST /api/wishlists | 재설계 | 캐주얼 3분 흐름(완료 기준 10), 생성 시 아이템 한도 우회·비트랜잭션(M2) | 7 | E2E: 로그인 → 링크 붙여 넣기 → 생성 → 공유 링크 복사 3분 이내 | 이식 중 (2026-12-31 — 서버 `POST /api/wishlists` 완료: 첫 아이템 같은 트랜잭션·통합. 3분 흐름 E2E 는 화면 뒤) |
+| F15 | 공개 설정·기본값 | Wishlist.isPublic | 개선 | 스키마 기본 공개 vs API 기본 비공개 불일치 → **기본 공개(링크 아는 사람만 열람, 목록·검색 노출 없음)** (Q2) | 7 | E2E: 새 위시리스트는 공유 링크로 열림, 비공개 전환 시 공유 페이지 404 | 이식 중 (2026-12-31 — 서버: 생성 시 기본 공개. 전환은 F17 `PATCH`, 비공개 404 는 공유 페이지 뒤) |
+| F16 | 카테고리 | WishlistCategory enum 10종 | 재설계 | 인터뷰: 축소 → **계기 3종 `birthday`·`occasion`·`someday` 선택 입력, 미선택은 `null`·칩 없음, 생성 흐름에서는 묻지 않음** (Q3, 2026-11-08 `decisions/category.md`) | 7 | E2E: 카테고리 미선택 생성 가능, 선택 시 3개 언어로 표시(키 노출 없음) | 이식 중 (2026-12-31 — 서버: 카테고리 3종 enum·미선택 null 생성. 3개 언어 표시는 화면 뒤) |
 | F17 | 위시리스트 편집·삭제 | [id]/page.tsx, edit-wishlist-dialog, PUT/DELETE /api/wishlists/[id] | 개선 | 710줄 페이지 분해, 직접 만든 모달 접근성(H9), 삭제는 native confirm | 8 | E2E: 제목·설명 수정 반영, 삭제 확인 모달(키보드) 후 목록에서 사라짐 | 미착수 |
 | F18 | URL 메타데이터 파서 | lib/services/url-metadata.ts (파싱부) | 유지 | 가장 많이 쌓인 도메인 노하우(OG·Twitter·JSON-LD 가격·쇼핑몰 셀렉터). 정답 fixture 12쌍 확보(855b4a7, 2026-11-10) — 기존 파서 결함 16개는 `__fixtures__/README.md`, 고칠 항목은 이식 때 결정하고 정답 갱신 | 5 | 단위: HTML fixture 세트에 대해 기존 구현과 같은 결과(제목·이미지·가격·사이트명) | 동등성 확인 (2026-12-12 — `v2/src/features/link-preview/server/parser/` fixture 12쌍 일치. 정답은 결정 안건 3(P1~P7·P9~P15 — P12 는 정답 1개 갱신, P13~P15 는 정답 변화 없음)대로 갱신한 값 기준 — 갱신 내역은 `__fixtures__/README.md` 정답 갱신 현황. P8 빈 결과 처리는 서비스에서) |
 | F19 | 아이템 추가 (링크 자동 채움) | add-item-dialog, POST /api/wishlists/[id]/items, /api/metadata | 개선 | 추출→생성 로직 2곳 중복, `/api/metadata` 비로그인 허용(S3 쓰기 유발), productUrl scheme 미검증, 아이템 한도 경쟁 조건 | 9 | E2E: 링크 입력 → 미리보기 → 추가 → 목록 반영. 단위: http(s) 외 scheme 거부 | 미착수 |
 | F20 | 이미지 업로드·S3 저장 | components/ui/image-upload.tsx, /api/image, s3-upload.ts | 개선 | SVG 허용(M20), 확장자를 파일명에서 취함, 프리뷰 배포가 production 폴더에 업로드, WebP 검사 약함 | 9 | 단위: 허용 MIME·매직바이트·크기, 환경별 폴더(`VERCEL_ENV`). 수동: 아바타 업로드 | 미착수 |
 | F21 | 아이템 수정·삭제·받음 표시·일괄 삭제 | [id]/page.tsx, edit-item-dialog, /api/items/[id], toggle-complete | 개선 | 진행 중 중복 실행 가드 없음, 낙관적 업데이트 없음, 공유 페이지 갱신 누락(M7) | 10 | E2E: 각 동작 후 상세·공유 페이지 모두 반영, 연타해도 한 번만 처리 | 미착수 |
 | F22 | 아이템 순서 변경 (드래그·키보드) | sortable-item, [id]/page.tsx, POST .../items/reorder | 개선 | 다른 위시리스트 아이템 순서 변경 가능(M1), 그리드에 세로 정렬 전략(L4) | 11 | E2E: 마우스·키보드로 재정렬 후 새로고침해도 유지. 단위: 타인 아이템 ID 포함 요청 거부 | 미착수 |
-| F39 | 남용 방지 고정 상한 | lib/constants APP_CONFIG, POST /api/wishlists·items | 개선 | 요금제와 무관한 안전장치로 유지(Q7): **위시리스트 20개, 위시리스트당 아이템 100개**(값은 상수 한 곳). 기존 한도 우회(M2)·경쟁 조건 해결 | 7 | 단위·E2E: 한도 초과 시 에러 스키마 코드로 거부, 생성 시 링크 대량 입력으로도 우회 불가 | 미착수 |
+| F39 | 남용 방지 고정 상한 | lib/constants APP_CONFIG, POST /api/wishlists·items | 개선 | 요금제와 무관한 안전장치로 유지(Q7): **위시리스트 20개, 위시리스트당 아이템 100개**(값은 상수 한 곳). 기존 한도 우회(M2)·경쟁 조건 해결 | 7 | 단위·E2E: 한도 초과 시 에러 스키마 코드로 거부, 생성 시 링크 대량 입력으로도 우회 불가 | 이식 중 (2026-12-31 — 위시리스트 20개: 사용자 행 잠금·동시 요청·422 통합. 아이템 100개는 F19) |
 
 ## 공유
 
