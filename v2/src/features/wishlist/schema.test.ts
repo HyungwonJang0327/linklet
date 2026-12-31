@@ -242,6 +242,13 @@ describe('updateWishlistInputSchema', () => {
     expect(errors(body)).toEqual([expected])
   })
 
+  it.each([{}, { titel: '오타' }, { shareId: 'x' }, { title: undefined }])(
+    '바꿀 필드가 없으면 거부(W22) — %j',
+    (body) => {
+      expect(errors(body)).toEqual([{ path: '', code: 'custom' }])
+    },
+  )
+
   it('바꿀 수 없는 필드(공유 ID·소유자)는 버린다', () => {
     expect(parse({ title: '집들이', shareId: 'x', userId: 'someone-else' })).toEqual({
       title: '집들이',
