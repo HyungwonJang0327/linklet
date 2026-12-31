@@ -7,8 +7,9 @@ import {
 import * as z from 'zod/mini'
 
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
+import { wishlistSummaryDtoSchema } from '@/features/wishlist'
 import { ERROR_CODE_TABLE, type ErrorCode, statusOf } from '@/shared/lib/api-error'
-import { apiErrorBodySchema, dataBodySchema } from '@/shared/lib/api-schemas'
+import { apiErrorBodySchema, dataBodySchema, listBodySchema } from '@/shared/lib/api-schemas'
 
 import packageJson from '../../package.json'
 
@@ -22,13 +23,18 @@ const SESSION_COOKIE = 'better-auth.session_token'
 
 const json = <T extends z.ZodMiniType>(schema: T) => ({ 'application/json': { schema } })
 
-/** 단일 리소스 성공 응답 */
 /** 쓰기 요청 출처 검사의 403 설명 (error-handling E7) */
 const CROSS_ORIGIN_WRITE =
   '다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)'
 
+/** 단일 리소스 성공 응답 */
 function okResponse(description: string, data: z.ZodMiniType) {
   return { description, content: json(dataBodySchema(data)) }
+}
+
+/** 목록 성공 응답 */
+function okListResponse(description: string, item: z.ZodMiniType) {
+  return { description, content: json(listBodySchema(item)) }
 }
 
 /**
@@ -115,6 +121,20 @@ const paths: ZodOpenApiObject['paths'] = {
           },
           { write: true },
         ),
+      },
+    },
+  },
+  '/api/wishlists': {
+    get: {
+      operationId: 'listMyWishlists',
+      summary: '내 위시리스트 목록',
+      description:
+        '로그인한 사용자 본인의 위시리스트 전부를 최근 수정순으로(F13). 상한이 20개라 `nextCursor` 는 항상 null.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      responses: {
+        '200': okListResponse('목록 — 없으면 빈 배열', wishlistSummaryDtoSchema),
+        ...errorResponses({ UNAUTHENTICATED: '로그인 필요' }),
       },
     },
   },
