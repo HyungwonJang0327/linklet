@@ -79,4 +79,21 @@ describe.skipIf(!reachable)('/api/wishlists/{id} — 통합 (로컬 테스트 DB
     expect([malformed.status, missing.status]).toEqual([404, 404])
     expect(await malformed.json()).toStrictEqual(await missing.json())
   })
+
+  it('PATCH — 200, 보낸 필드만 바뀐다', async () => {
+    const res = await call('PATCH', id, { category: 'birthday', isPublic: false })
+    expect(res.status).toBe(200)
+    const { data } = dataBodySchema(wishlistDetailDtoSchema).parse(await res.json())
+    expect(data).toMatchObject({ id, title: '생일', category: 'birthday', isPublic: false })
+  })
+
+  it.each([
+    ['바꿀 필드 없음', {}, [{ path: '', code: 'custom' }]],
+    ['빈 제목', { title: ' ' }, [{ path: 'title', code: 'too_small' }]],
+  ])('PATCH %s — 400, 그대로', async (_name, body, details) => {
+    const res = await call('PATCH', id, body)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatchObject({ code: 'VALIDATION_FAILED', details })
+    expect(await db.wishlist.findUnique({ where: { id } })).toMatchObject({ title: '생일' })
+  })
 })

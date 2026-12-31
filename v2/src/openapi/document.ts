@@ -9,6 +9,7 @@ import * as z from 'zod/mini'
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
 import {
   createWishlistInputSchema,
+  updateWishlistInputSchema,
   wishlistDetailDtoSchema,
   wishlistSummaryDtoSchema,
 } from '@/features/wishlist'
@@ -204,6 +205,26 @@ const paths: ZodOpenApiObject['paths'] = {
       responses: {
         '200': okResponse('위시리스트 상세', wishlistDetailDtoSchema),
         ...errorResponses(WISHLIST_ACCESS_ERRORS),
+      },
+    },
+    patch: {
+      operationId: 'updateMyWishlist',
+      summary: '위시리스트 수정',
+      description:
+        '보낸 필드만 바꾼다(F15·F17). `description`·`category` 의 null 은 비우기. 소유자만 — 관리자도 남의 것은 고치지 못한다.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      requestBody: { required: true, content: json(updateWishlistInputSchema) },
+      responses: {
+        '200': okResponse('바뀐 위시리스트 상세', wishlistDetailDtoSchema),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED: '본문 형식 오류, 또는 바꿀 필드가 하나도 없음(`path` 빈 문자열)',
+            ...WISHLIST_ACCESS_ERRORS,
+          },
+          { write: true },
+        ),
       },
     },
   },
