@@ -3,9 +3,9 @@ import 'server-only'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
-import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
+import type { CreateItemInput, CreateWishlistInput, UpdateWishlistInput } from '../schema'
 
-// 위시리스트 저장소 — FEATURES F13~F17·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
+// 위시리스트 저장소 — FEATURES F13~F17·F19·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
 // - select 를 명시한다. `user` 관계는 붙이지 않는다(CLAUDE.md 함정 3). `userId` 는 서비스의 소유자 판정용이고 DTO 로 내보내지 않는다
 // - Date·Decimal 을 그대로 돌려준다. ISO 문자열·10진 문자열로 바꾸는 것은 서비스의 DTO 변환이 한다
 // - id 는 UUID 형식이어야 한다. 형식이 아니면 Prisma 가 throw 하므로 호출하는 쪽이 먼저 거른다(W19)
@@ -49,6 +49,7 @@ const SUMMARY_SELECT = {
 } satisfies Prisma.WishlistSelect
 
 export type WishlistDetailRow = Prisma.WishlistGetPayload<{ select: typeof DETAIL_SELECT }>
+export type ItemRow = Prisma.WishlistItemGetPayload<{ select: typeof ITEM_SELECT }>
 export type WishlistSummaryRow = Prisma.WishlistGetPayload<{ select: typeof SUMMARY_SELECT }>
 
 /** 사용자의 위시리스트 전부 — 최근 수정순(W12). 상한이 20개라 페이지를 나누지 않는다 */
@@ -109,4 +110,40 @@ export async function updateWishlist(
 export async function deleteWishlist(id: string): Promise<boolean> {
   const { count } = await db.wishlist.deleteMany({ where: { id } })
   return count > 0
+}
+
+export type CreateItemResult =
+  | { readonly ok: true; readonly item: ItemRow }
+  | { readonly ok: false; readonly reason: 'not_found' | 'limit' }
+
+/**
+ * 아이템을 맨 앞에 추가한다(W18). 이미 `max` 개면 `limit`, 위시리스트가 그 사이 지워졌으면 `not_found`.
+ * 위시리스트 행을 잠근 뒤 개수와 가장 앞 자리를 읽는다(W9) — 동시 추가는 줄을 서서 상한을 넘거나 같은 자리를 쓰지 못한다.
+ */
+export function createItemWithinLimit(
+  wishlistId: string,
+  input: CreateItemInput,
+  max: number,
+): Promise<CreateItemResult> {
+  return db.$transaction(async (tx): Promise<CreateItemResult> => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "wishlists" WHERE "id" = ${wishlistId}::uuid FOR UPDATE
+    `
+    if (locked.length === 0) return { ok: false, reason: 'not_found' }
+
+    const { _count, _min } = await tx.wishlistItem.aggregate({
+      where: { wishlistId },
+      _count: true,
+      _min: { position: true },
+    })
+    if (_count >= max) return { ok: false, reason: 'limit' }
+
+    const item = await tx.wishlistItem.create({
+      data: { ...input, wishlistId, position: (_min.position ?? 1) - 1 },
+      select: ITEM_SELECT,
+    })
+    // 아이템 변경도 위시리스트의 수정 시각을 올린다(W13) — 목록 맨 위로
+    await tx.wishlist.update({ where: { id: wishlistId }, data: { updatedAt: new Date() } })
+    return { ok: true, item }
+  })
 }

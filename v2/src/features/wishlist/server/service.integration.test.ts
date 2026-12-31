@@ -5,10 +5,10 @@ import type { db as Db } from '@/server/db'
 
 import { canConnect } from '../../../../prisma/lib/tcp-probe.mts'
 
-import { MAX_WISHLISTS_PER_USER } from '../limits'
+import { MAX_ITEMS_PER_WISHLIST, MAX_WISHLISTS_PER_USER } from '../limits'
 import type * as Service from './service'
 
-// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환·상한(FEATURES F13~F17·F39). 테스트 DB 가 떠 있지 않으면 skip.
+// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환·상한(FEATURES F13~F17·F19·F39). 테스트 DB 가 떠 있지 않으면 skip.
 
 function testDbTarget(): { host: string; port: number } {
   const url = new URL(process.env.DATABASE_URL ?? '')
@@ -262,6 +262,81 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
         for (const target of [id, MISSING_ID, 'not-a-uuid']) {
           expect(await outcome(service.removeWishlist(as('owner'), target))).toBe('NOT_FOUND')
         }
+      })
+    })
+
+    describe('addItem', () => {
+      const ITEM = {
+        title: '머그컵',
+        description: null,
+        productUrl: 'https://shop.example.com/p/1',
+        imageUrl: null,
+        siteName: null,
+        price: '59000',
+        currency: null,
+      }
+
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'FORBIDDEN', 'NOT_FOUND'],
+      ])(
+        '%s — 공개 %s · 비공개 %s, 거부되면 추가되지 않는다',
+        async (who, whenPublic, whenPrivate) => {
+          const cases = [
+            { row: await make(true), expected: whenPublic },
+            { row: await make(false), expected: whenPrivate },
+          ]
+          for (const { row, expected } of cases) {
+            expect(await outcome(service.addItem(as(who), row.id, ITEM))).toBe(expected)
+            const count = await db.wishlistItem.count({ where: { wishlistId: row.id } })
+            expect(count).toBe(expected === 'ok' ? 1 : 0)
+          }
+        },
+      )
+
+      it('아이템 DTO 를 돌려준다 — 그 밖의 키 없음', async () => {
+        const { id } = await make(true)
+        const dto = await service.addItem(as('owner'), id, ITEM)
+        const row = await db.wishlistItem.findFirstOrThrow({ where: { wishlistId: id } })
+        expect(dto).toStrictEqual({
+          ...ITEM,
+          id: row.id,
+          isReceived: false,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        })
+      })
+
+      it('이미지가 막힌 주소면 거부하고 추가하지 않는다', async () => {
+        const { id } = await make(true)
+        await expect(
+          service.addItem(as('owner'), id, { ...ITEM, imageUrl: 'http://127.0.0.1/a.png' }),
+        ).rejects.toMatchObject({
+          code: 'VALIDATION_FAILED',
+          details: [{ path: 'imageUrl', code: 'not_allowed' }],
+        })
+        expect(await db.wishlistItem.count()).toBe(0)
+      })
+
+      it(`${MAX_ITEMS_PER_WISHLIST}번째는 성공, 그다음은 LIMIT_REACHED`, async () => {
+        const { id } = await make(true)
+        await db.wishlistItem.createMany({
+          data: Array.from({ length: MAX_ITEMS_PER_WISHLIST - 1 }, (_, position) => ({
+            wishlistId: id,
+            title: `${position}`,
+            productUrl: 'https://shop.example.com/',
+            position,
+          })),
+        })
+        expect(await outcome(service.addItem(as('owner'), id, ITEM))).toBe('ok')
+        expect(await outcome(service.addItem(as('owner'), id, ITEM))).toBe('LIMIT_REACHED')
+        expect(await db.wishlistItem.count()).toBe(MAX_ITEMS_PER_WISHLIST)
+      })
+
+      it.each([MISSING_ID, 'not-a-uuid'])('없는 위시리스트(%s) — NOT_FOUND', async (id) => {
+        expect(await outcome(service.addItem(as('owner'), id, ITEM))).toBe('NOT_FOUND')
       })
     })
   })

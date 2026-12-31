@@ -748,6 +748,216 @@
           }
         }
       }
+    },
+    "/api/wishlists/{id}/items": {
+      "post": {
+        "operationId": "addItem",
+        "summary": "아이템 추가",
+        "description": "위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만. 미리보기 값은 클라이언트가 보낸 것을 검사해 저장하고, 서버가 상품 링크를 다시 가져오지 않는다.",
+        "tags": [
+          "item"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "1~200자(코드 포인트), 앞뒤 공백 제거"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "최대 1000자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "productUrl": {
+                    "description": "http(s) 만, 최대 2048 자(표준 형태로 바꾼 뒤에도). 표준 형태로 저장",
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "imageUrl": {
+                    "anyOf": [
+                      {
+                        "description": "http(s) 만, 최대 2048 자(표준 형태로 바꾼 뒤에도). 표준 형태로 저장",
+                        "type": "string",
+                        "maxLength": 2048,
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "siteName": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "최대 100자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "price": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(?:\\.\\d{1,2})?$",
+                        "description": "천 단위 구분자가 없는 10진 문자열",
+                        "examples": [
+                          "59000",
+                          "1299.50"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "currency": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$",
+                        "description": "ISO 4217 — 가격이 없으면 보낼 수 없다"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "title",
+                  "productUrl"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "추가한 아이템",
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "만든 리소스의 API 경로",
+                "schema": {
+                  "type": "string",
+                  "description": "만든 리소스의 API 경로"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ItemDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — 본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`LIMIT_REACHED` — 위시리스트당 아이템 100개 상한(F39)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
