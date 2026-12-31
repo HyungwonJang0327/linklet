@@ -6,5 +6,8 @@ export {
   createWishlistInputSchema,
   type CreateWishlistInput,
   ITEM_TEXT_MAX,
+  updateWishlistInputSchema,
+  type UpdateWishlistInput,
+  WISHLIST_CATEGORIES,
   WISHLIST_TEXT_MAX,
 } from './schema'

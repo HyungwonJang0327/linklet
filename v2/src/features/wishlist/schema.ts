@@ -8,6 +8,7 @@ import { maxCodePoints, storedHttpUrl } from '@/shared/lib/validation'
 /** 위시리스트 텍스트 길이 상한(코드 포인트, W1·W3) */
 export const WISHLIST_TEXT_MAX = {
   title: 30,
+  description: 500,
 } as const
 
 /** 아이템 텍스트 길이 상한(코드 포인트, W3). 링크 미리보기가 자르는 길이와 같아 미리보기 값을 그대로 저장할 수 있다 */
@@ -67,3 +68,16 @@ export const createWishlistInputSchema = z.object({
 })
 
 export type CreateWishlistInput = z.infer<typeof createWishlistInputSchema>
+
+/** 계기 카테고리(decisions/category.md) — Prisma enum `WishlistCategory` 와 같은 목록인지 테스트가 확인한다 */
+export const WISHLIST_CATEGORIES = ['birthday', 'occasion', 'someday'] as const
+
+/** 위시리스트 수정 — `PATCH /api/wishlists/{id}` 본문. 보낸 필드만 바꾸고, `null` 은 비우기다 */
+export const updateWishlistInputSchema = z.object({
+  title: z.optional(requiredText(WISHLIST_TEXT_MAX.title)),
+  description: z.optional(nullableText(WISHLIST_TEXT_MAX.description)),
+  category: z.optional(z.nullable(z.enum(WISHLIST_CATEGORIES))),
+  isPublic: z.optional(z.boolean()),
+})
+
+export type UpdateWishlistInput = z.infer<typeof updateWishlistInputSchema>

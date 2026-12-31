@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import * as z from 'zod/mini'
 
+import { WishlistCategory } from '@/generated/prisma/enums'
 import { HTTP_URL_MAX, toFieldErrors } from '@/shared/lib/validation'
 
 import {
   createItemInputSchema,
   createWishlistInputSchema,
   ITEM_TEXT_MAX,
+  updateWishlistInputSchema,
+  WISHLIST_CATEGORIES,
   WISHLIST_TEXT_MAX,
 } from './schema'
 
@@ -190,5 +193,56 @@ describe('createWishlistInputSchema', () => {
         userId: 'someone-else',
       }),
     ).toEqual({ title: '생일' })
+  })
+})
+
+describe('updateWishlistInputSchema', () => {
+  const parse = (body: unknown) => z.parse(updateWishlistInputSchema, body)
+  const errors = (body: unknown) => errorsOf(updateWishlistInputSchema, body)
+
+  it.each([
+    { title: '집들이' },
+    { description: '작은 것 위주' },
+    { category: 'occasion' },
+    { isPublic: false },
+  ])('보낸 필드만 남는다 — %j', (body) => {
+    expect(parse(body)).toStrictEqual(body)
+  })
+
+  it('description·category 는 null 로 비운다. 빈 설명도 null', () => {
+    expect(parse({ description: null, category: null })).toEqual({
+      description: null,
+      category: null,
+    })
+    expect(parse({ description: '  ' })).toEqual({ description: null })
+  })
+
+  it(`설명은 ${WISHLIST_TEXT_MAX.description}자까지`, () => {
+    const atLimit = '🎁'.repeat(WISHLIST_TEXT_MAX.description)
+    expect(parse({ description: atLimit })).toEqual({ description: atLimit })
+    expect(errors({ description: `${atLimit}!` })).toEqual([
+      { path: 'description', code: 'too_big' },
+    ])
+  })
+
+  it.each([
+    ['빈 제목', { title: ' ' }, { path: 'title', code: 'too_small' }],
+    ['31자 제목', { title: '가'.repeat(31) }, { path: 'title', code: 'too_big' }],
+    ['제목 null', { title: null }, { path: 'title', code: 'invalid_type' }],
+    ['없는 카테고리', { category: 'GENERAL' }, { path: 'category', code: 'invalid_value' }],
+    ['대문자 카테고리', { category: 'BIRTHDAY' }, { path: 'category', code: 'invalid_value' }],
+    ['문자열 공개 여부', { isPublic: 'false' }, { path: 'isPublic', code: 'invalid_type' }],
+  ])('%s 거부', (_name, body, expected) => {
+    expect(errors(body)).toEqual([expected])
+  })
+
+  it('바꿀 수 없는 필드(공유 ID·소유자)는 버린다', () => {
+    expect(parse({ title: '집들이', shareId: 'x', userId: 'someone-else' })).toEqual({
+      title: '집들이',
+    })
+  })
+
+  it('카테고리 목록은 Prisma enum 과 같다', () => {
+    expect([...WISHLIST_CATEGORIES].sort()).toEqual(Object.values(WishlistCategory).sort())
   })
 })
