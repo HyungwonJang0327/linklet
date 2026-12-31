@@ -235,4 +235,85 @@ describe.skipIf(!reachable)('wishlist repository — 통합 (로컬 테스트 DB
       expect(await repository.deleteWishlist(MISSING_ID)).toBe(false)
     })
   })
+
+  describe('createItemWithinLimit', () => {
+    const PAST = new Date(Date.UTC(2026, 0, 1))
+    const input = (title: string) => ({
+      title,
+      description: null,
+      productUrl: 'https://shop.example.com/p/1',
+      imageUrl: null,
+      siteName: null,
+      price: null,
+      currency: null,
+    })
+    const createWishlist = async (title = '생일') =>
+      (await db.wishlist.create({ data: { userId: ownerId, title, updatedAt: PAST } })).id
+    const titlesOf = async (id: string) =>
+      (await repository.findWishlistDetail(id))?.items.map((item) => item.title)
+
+    it('새 아이템은 맨 앞 — 다른 위시리스트의 순서는 보지 않는다', async () => {
+      const id = await createWishlist()
+      const other = await createWishlist('다른 것')
+      await db.wishlistItem.create({
+        data: { wishlistId: other, title: 'x', productUrl: 'https://a.example/', position: -50 },
+      })
+      for (const title of ['첫째', '둘째', '셋째']) {
+        expect(await repository.createItemWithinLimit(id, input(title), 100)).toMatchObject({
+          ok: true,
+          item: { title, isReceived: false },
+        })
+      }
+      expect(await titlesOf(id)).toEqual(['셋째', '둘째', '첫째'])
+      const positions = await db.wishlistItem.findMany({
+        where: { wishlistId: id },
+        select: { position: true },
+        orderBy: { position: 'asc' },
+      })
+      expect(positions.map((row) => row.position)).toEqual([-2, -1, 0])
+    })
+
+    it('위시리스트 수정 시각을 올린다 — 다른 위시리스트는 그대로', async () => {
+      const id = await createWishlist()
+      const other = await createWishlist('다른 것')
+      await repository.createItemWithinLimit(id, input('컵'), 100)
+      const at = async (target: string) =>
+        (await db.wishlist.findUniqueOrThrow({ where: { id: target } })).updatedAt.getTime()
+      expect(await at(id)).toBeGreaterThan(PAST.getTime())
+      expect(await at(other)).toBe(PAST.getTime())
+    })
+
+    it('상한이면 limit — 아이템도 수정 시각도 그대로', async () => {
+      const id = await createWishlist()
+      await db.wishlistItem.create({
+        data: { wishlistId: id, title: '기존', productUrl: 'https://a.example/' },
+      })
+      expect(await repository.createItemWithinLimit(id, input('초과'), 1)).toEqual({
+        ok: false,
+        reason: 'limit',
+      })
+      expect(await titlesOf(id)).toEqual(['기존'])
+      expect((await repository.findWishlistDetail(id))?.updatedAt).toEqual(PAST)
+    })
+
+    it('없는 위시리스트는 not_found', async () => {
+      expect(await repository.createItemWithinLimit(MISSING_ID, input('컵'), 100)).toEqual({
+        ok: false,
+        reason: 'not_found',
+      })
+    })
+
+    it('동시에 추가해도 상한을 넘거나 같은 자리를 쓰지 않는다', async () => {
+      const id = await createWishlist()
+      const max = 3
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          repository.createItemWithinLimit(id, input(`${index}`), max),
+        ),
+      )
+      expect(results.filter((result) => result.ok)).toHaveLength(max)
+      const rows = await db.wishlistItem.findMany({ where: { wishlistId: id } })
+      expect(rows.map((row) => row.position).sort((a, b) => a - b)).toEqual([-2, -1, 0])
+    })
+  })
 })
