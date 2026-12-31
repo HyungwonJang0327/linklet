@@ -53,7 +53,8 @@ export default defineConfig({
       include: [
         'src/shared/lib/**/*.ts',
         'src/features/*/schema.ts',
-        'src/features/*/server/service.ts',
+        // 서비스와 그 앞뒤(앞단 검사·DTO 변환)를 파일로 나눈 기능 포함(testing T4)
+        'src/features/*/server/{service,*-service,guards,dto-mapper}.ts',
         // 파서처럼 서비스 밖에 둔 도메인 로직 폴더(testing T4, 2026-12-12 추가)
         'src/features/*/server/parser/**/*.ts',
       ],
