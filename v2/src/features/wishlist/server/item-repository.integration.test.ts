@@ -286,4 +286,109 @@ describe.skipIf(!reachable)('item repository — 통합 (로컬 테스트 DB, �
       })
     })
   })
+
+  describe('reorderItems', () => {
+    const PAST = new Date(Date.UTC(2026, 0, 1))
+    const createWithItems = async (count: number) => {
+      const { id, items } = await db.wishlist.create({
+        data: {
+          userId: ownerId,
+          title: '생일',
+          updatedAt: PAST,
+          items: {
+            create: Array.from({ length: count }, (_, position) => ({
+              title: `아이템 ${position}`,
+              productUrl: 'https://shop.example.com/',
+              position,
+              updatedAt: PAST,
+            })),
+          },
+        },
+        include: { items: { orderBy: { position: 'asc' } } },
+      })
+      return { id, itemIds: items.map((item) => item.id) }
+    }
+    const orderOf = async (id: string) =>
+      (await findWishlistDetail(id))?.items.map((item) => item.id)
+    const touched = async (id: string) =>
+      (await db.wishlist.findUniqueOrThrow({ where: { id } })).updatedAt > PAST
+
+    it('보낸 순서가 상세 순서가 되고 위시리스트 수정 시각만 올린다 — 다른 위시리스트는 그대로', async () => {
+      const { id, itemIds } = await createWithItems(4)
+      const another = await createWithItems(2)
+      const [a = '', b = '', c = '', d = ''] = itemIds
+      expect(await repository.reorderItems(id, [c, a, d, b])).toEqual({ ok: true })
+      expect(await orderOf(id)).toEqual([c, a, d, b])
+      expect(await touched(id)).toBe(true)
+      const rows = await db.wishlistItem.findMany({
+        where: { wishlistId: id },
+        orderBy: { position: 'asc' },
+      })
+      expect(rows.map((row) => row.position)).toEqual([0, 1, 2, 3])
+      expect(rows.every((row) => row.updatedAt.getTime() === PAST.getTime())).toBe(true)
+      expect(await orderOf(another.id)).toEqual(another.itemIds)
+      expect(await touched(another.id)).toBe(false)
+    })
+
+    it('누락·없는 id·다른 위시리스트 아이템 — mismatch, 순서와 수정 시각 그대로', async () => {
+      const { id, itemIds } = await createWithItems(3)
+      const another = await createWithItems(1)
+      const [a = '', b = '', c = ''] = itemIds
+      const foreign = another.itemIds[0] ?? ''
+      for (const ids of [
+        [c, b],
+        [c, b, MISSING_ID],
+        [c, b, foreign],
+        [c, b, a, foreign],
+      ]) {
+        expect(await repository.reorderItems(id, ids)).toEqual({ ok: false, reason: 'mismatch' })
+      }
+      expect(await orderOf(id)).toEqual(itemIds)
+      expect(await touched(id)).toBe(false)
+      expect(await orderOf(another.id)).toEqual([foreign])
+    })
+
+    it('동시에 추가해도 새 아이템이 맨 앞이거나, 순서 변경이 거부된다', async () => {
+      for (let round = 0; round < 5; round++) {
+        const { id, itemIds } = await createWithItems(3)
+        const reversed = [...itemIds].reverse()
+        const [reordered, added] = await Promise.all([
+          repository.reorderItems(id, reversed),
+          repository.createItemWithinLimit(
+            id,
+            {
+              title: '새것',
+              description: null,
+              productUrl: 'https://shop.example.com/',
+              imageUrl: null,
+              siteName: null,
+              price: null,
+              currency: null,
+            },
+            100,
+          ),
+        ])
+        if (!added.ok) throw new Error('add failed')
+        expect(await orderOf(id)).toEqual([added.item.id, ...(reordered.ok ? reversed : itemIds)])
+      }
+    })
+
+    it('순서 변경 두 개가 겹치면 둘 중 하나의 순서가 온전히 남는다', async () => {
+      const { id, itemIds } = await createWithItems(10)
+      const reversed = [...itemIds].reverse()
+      const rotated = [...itemIds.slice(5), ...itemIds.slice(0, 5)]
+      await Promise.all([
+        repository.reorderItems(id, reversed),
+        repository.reorderItems(id, rotated),
+      ])
+      expect([reversed, rotated]).toContainEqual(await orderOf(id))
+    })
+
+    it('없는 위시리스트 — not_found', async () => {
+      expect(await repository.reorderItems(MISSING_ID, [MISSING_ID])).toEqual({
+        ok: false,
+        reason: 'not_found',
+      })
+    })
+  })
 })

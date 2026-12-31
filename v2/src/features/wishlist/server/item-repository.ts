@@ -5,7 +5,7 @@ import { db } from '@/server/db'
 
 import type { CreateItemInput, UpdateItemInput } from '../schema'
 
-// 아이템 저장소 — FEATURES F19·F21·F39, decisions/wishlist.md. 규칙은 ./repository 와 같다(권한 판정 없음·select 명시·변환 없음).
+// 아이템 저장소 — FEATURES F19·F21·F22·F39, decisions/wishlist.md. 규칙은 ./repository 와 같다(권한 판정 없음·select 명시·변환 없음).
 
 export const ITEM_SELECT = {
   id: true,
@@ -151,6 +151,37 @@ export function deleteItems(
     if (mismatchCount > 0) return { ok: false, reason: 'mismatch', mismatchCount }
 
     await tx.wishlistItem.deleteMany({ where })
+    await touchWishlist(tx, wishlistId)
+    return { ok: true }
+  })
+}
+
+export type ReorderItemsResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: 'not_found' | 'mismatch' }
+
+/**
+ * `itemIds` 순서대로 자리를 0부터 다시 매긴다(W17). 지금 아이템 전체와 정확히 같은 집합이 아니면 아무것도 바꾸지 않고 `mismatch`.
+ * `itemIds` 는 중복이 없어야 한다(스키마가 보장) — 전체 개수와 맞는 개수가 둘 다 같으면 같은 집합이다.
+ * 자리만 바뀌므로 아이템의 `updatedAt` 은 그대로 둔다.
+ */
+export function reorderItems(
+  wishlistId: string,
+  itemIds: readonly string[],
+): Promise<ReorderItemsResult> {
+  return db.$transaction(async (tx): Promise<ReorderItemsResult> => {
+    if (!(await lockWishlist(tx, wishlistId))) return { ok: false, reason: 'not_found' }
+
+    const ids = [...itemIds]
+    const total = await tx.wishlistItem.count({ where: { wishlistId } })
+    const matched = await tx.wishlistItem.count({ where: { wishlistId, id: { in: ids } } })
+    if (total !== ids.length || matched !== ids.length) return { ok: false, reason: 'mismatch' }
+
+    await tx.$executeRaw`
+      UPDATE "wishlist_items" AS item
+      SET "position" = (ordered.ordinal - 1)::int
+      FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS ordered(id, ordinal)
+      WHERE item."id" = ordered.id AND item."wishlistId" = ${wishlistId}::uuid
+    `
     await touchWishlist(tx, wishlistId)
     return { ok: true }
   })
