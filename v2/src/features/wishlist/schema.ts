@@ -126,7 +126,7 @@ export const updateItemInputSchema = z
 export type UpdateItemInput = z.infer<typeof updateItemInputSchema>
 
 /**
- * 아이템 id 목록 — 1~100개, 중복 없음(W16). UUID 는 대소문자를 가리지 않으므로 소문자로 맞춘 뒤 중복을 본다.
+ * 아이템 id 목록 — 1~100개, 중복 없음(W16·W17). UUID 는 대소문자를 가리지 않으므로 소문자로 맞춘 뒤 중복을 본다.
  */
 const itemIds = z.array(z.guid().check(z.toLowerCase())).check(
   z.minLength(1),
@@ -139,6 +139,11 @@ const itemIds = z.array(z.guid().check(z.toLowerCase())).check(
 export const deleteItemsInputSchema = z.object({ itemIds })
 
 export type DeleteItemsInput = z.infer<typeof deleteItemsInputSchema>
+
+/** 아이템 순서 변경 — `PUT /api/wishlists/{id}/items/order` 본문(W17). 배열 순서가 새 순서다 */
+export const reorderItemsInputSchema = z.object({ itemIds })
+
+export type ReorderItemsInput = z.infer<typeof reorderItemsInputSchema>
 
 /**
  * 위시리스트 생성 — `POST /api/wishlists` 본문(W5·W6). 첫 아이템은 0개 또는 1개다.
