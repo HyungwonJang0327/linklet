@@ -7,8 +7,13 @@ import {
 import * as z from 'zod/mini'
 
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
+import {
+  createWishlistInputSchema,
+  wishlistDetailDtoSchema,
+  wishlistSummaryDtoSchema,
+} from '@/features/wishlist'
 import { ERROR_CODE_TABLE, type ErrorCode, statusOf } from '@/shared/lib/api-error'
-import { apiErrorBodySchema, dataBodySchema } from '@/shared/lib/api-schemas'
+import { apiErrorBodySchema, dataBodySchema, listBodySchema } from '@/shared/lib/api-schemas'
 
 import packageJson from '../../package.json'
 
@@ -22,13 +27,28 @@ const SESSION_COOKIE = 'better-auth.session_token'
 
 const json = <T extends z.ZodMiniType>(schema: T) => ({ 'application/json': { schema } })
 
-/** 단일 리소스 성공 응답 */
 /** 쓰기 요청 출처 검사의 403 설명 (error-handling E7) */
 const CROSS_ORIGIN_WRITE =
   '다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)'
 
+/** 단일 리소스 성공 응답 */
 function okResponse(description: string, data: z.ZodMiniType) {
   return { description, content: json(dataBodySchema(data)) }
+}
+
+/** 생성 성공 응답 — 201 + `Location`(api-response R10) */
+function createdResponse(description: string, data: z.ZodMiniType) {
+  return {
+    ...okResponse(description, data),
+    headers: z.object({
+      Location: z.string().check(z.meta({ description: '만든 리소스의 API 경로' })),
+    }),
+  }
+}
+
+/** 목록 성공 응답 */
+function okListResponse(description: string, item: z.ZodMiniType) {
+  return { description, content: json(listBodySchema(item)) }
 }
 
 /**
@@ -112,6 +132,42 @@ const paths: ZodOpenApiObject['paths'] = {
             RATE_LIMITED:
               '사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)',
             UPSTREAM_FAILED: '대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과',
+          },
+          { write: true },
+        ),
+      },
+    },
+  },
+  '/api/wishlists': {
+    get: {
+      operationId: 'listMyWishlists',
+      summary: '내 위시리스트 목록',
+      description:
+        '로그인한 사용자 본인의 위시리스트 전부를 최근 수정순으로(F13). 상한이 20개라 `nextCursor` 는 항상 null.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      responses: {
+        '200': okListResponse('목록 — 없으면 빈 배열', wishlistSummaryDtoSchema),
+        ...errorResponses({ UNAUTHENTICATED: '로그인 필요' }),
+      },
+    },
+    post: {
+      operationId: 'createWishlist',
+      summary: '위시리스트 생성',
+      description:
+        '제목과 선택적인 첫 아이템 1개로 만든다(F14). 공개가 기본이고 설명·카테고리·공개 여부는 만든 뒤에 바꾼다.\n\n' +
+        '첫 아이템은 같은 트랜잭션이라 실패하면 위시리스트도 만들어지지 않는다. 미리보기 값은 클라이언트가 보낸 것을 검사해 저장한다.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      requestBody: { required: true, content: json(createWishlistInputSchema) },
+      responses: {
+        '201': createdResponse('만든 위시리스트', wishlistDetailDtoSchema),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`item.imageUrl` · `not_allowed`)',
+            UNAUTHENTICATED: '로그인 필요',
+            LIMIT_REACHED: '위시리스트 20개 상한(F39)',
           },
           { write: true },
         ),

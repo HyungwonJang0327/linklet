@@ -4,7 +4,7 @@ import { ANONYMOUS, type Requester } from '@/features/auth'
 import { AppError } from '@/shared/lib/api-error'
 import { createMemoryRateLimiter } from '@/shared/lib/rate-limit'
 import type { SafeFetchResult } from '@/shared/lib/safe-fetch'
-import { HTTP_URL_MAX } from '@/shared/lib/validation'
+import { HTTP_URL_MAX, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import {
   FETCH_FAILED_EVENT,
@@ -12,7 +12,6 @@ import {
   LINK_PREVIEW_RATE_LIMIT,
   type LinkPreviewDeps,
   rateLimitKeyOf,
-  URL_NOT_ALLOWED_CODE,
 } from './service'
 
 const USER: Requester = { kind: 'user', userId: 'user-0192', role: 'user' }

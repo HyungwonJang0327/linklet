@@ -1,5 +1,5 @@
 // features/wishlist 공개 API — 다른 기능·app 은 '@/features/wishlist' 로만 import 한다(ESLint FEATURE_BOUNDARY).
-// 클라이언트 컴포넌트가 값으로 import 해도 되는 것만 둔다. server-only 모듈(server/)은 여기서 내보내지 않는다.
+// 클라이언트 컴포넌트가 값으로 import 해도 되는 것만 둔다. 서비스는 '@/features/wishlist/server' 에 있다(server-only).
 export {
   type ItemDto,
   itemDtoSchema,

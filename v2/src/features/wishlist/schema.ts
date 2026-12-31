@@ -18,18 +18,40 @@ export const ITEM_TEXT_MAX = {
   siteName: 100,
 } as const
 
+// JSON Schema 로 표현되지 않는 규칙(코드 포인트 길이·http(s) 만)은 설명으로 명세서에 남긴다(decisions/api-spec.md)
+
 /** 필수 텍스트 — 앞뒤 공백을 지운 뒤 1자 이상 */
 const requiredText = (max: number) =>
-  z.string().check(z.trim(), z.minLength(1), maxCodePoints(max), noNullChar)
+  z
+    .string()
+    .check(
+      z.trim(),
+      z.minLength(1),
+      maxCodePoints(max),
+      noNullChar,
+      z.meta({ description: `1~${max}자(코드 포인트), 앞뒤 공백 제거` }),
+    )
 
 /** 비울 수 있는 텍스트 — 앞뒤 공백을 지우고, 빈 문자열은 `null` 로 저장한다 */
 const nullableText = (max: number) =>
   z.nullable(
     z.pipe(
-      z.string().check(z.trim(), maxCodePoints(max), noNullChar),
+      z.string().check(
+        z.trim(),
+        maxCodePoints(max),
+        noNullChar,
+        z.meta({
+          description: `최대 ${max}자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장`,
+        }),
+      ),
       z.transform((text: string) => (text === '' ? null : text)),
     ),
   )
+
+/** 저장하는 링크 — 표준 형태로 바뀐다(W4) */
+const linkUrl = storedHttpUrl.check(
+  z.meta({ description: 'http(s) 만, 최대 2048 자(표준 형태로 바꾼 뒤에도). 표준 형태로 저장' }),
+)
 
 /** 생략하면 `null` */
 const nullByDefault = <T extends z.ZodMiniType>(schema: z.ZodMiniNullable<T>) =>
@@ -43,13 +65,32 @@ export const createItemInputSchema = z
   .object({
     title: requiredText(ITEM_TEXT_MAX.title),
     description: nullByDefault(nullableText(ITEM_TEXT_MAX.description)),
-    productUrl: storedHttpUrl,
-    imageUrl: nullByDefault(z.nullable(storedHttpUrl)),
+    productUrl: linkUrl,
+    imageUrl: nullByDefault(z.nullable(linkUrl)),
     siteName: nullByDefault(nullableText(ITEM_TEXT_MAX.siteName)),
     /** 천 단위 구분자가 없는 10진 문자열 — `Decimal(14,2)` 에 들어가는 범위(정수부 12자리·소수 2자리) */
-    price: nullByDefault(z.nullable(z.string().check(z.regex(/^\d{1,12}(?:\.\d{1,2})?$/)))),
+    price: nullByDefault(
+      z.nullable(
+        z.string().check(
+          z.regex(/^\d{1,12}(?:\.\d{1,2})?$/),
+          z.meta({
+            description: '천 단위 구분자가 없는 10진 문자열',
+            examples: ['59000', '1299.50'],
+          }),
+        ),
+      ),
+    ),
     /** ISO 4217 형식(대문자 3자). 가격은 있는데 통화를 모르면 `null` */
-    currency: nullByDefault(z.nullable(z.string().check(z.regex(/^[A-Z]{3}$/)))),
+    currency: nullByDefault(
+      z.nullable(
+        z
+          .string()
+          .check(
+            z.regex(/^[A-Z]{3}$/),
+            z.meta({ description: 'ISO 4217 — 가격이 없으면 보낼 수 없다' }),
+          ),
+      ),
+    ),
   })
   .check(
     // 가격 없이 통화만 있는 값은 의미가 없다(data-model D5)

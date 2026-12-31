@@ -6,7 +6,7 @@ import { postgresRateLimiter } from '@/server/rate-limiter'
 import { AppError } from '@/shared/lib/api-error'
 import type { RateLimiter, RateLimitRule } from '@/shared/lib/rate-limit'
 import { safeFetchHtml, type SafeFetchResult } from '@/shared/lib/safe-fetch'
-import { HTTP_URL_MAX } from '@/shared/lib/validation'
+import { HTTP_URL_MAX, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import type { LinkPreviewDto } from '../dto'
 import type { LinkPreviewInput } from '../schema'
@@ -14,9 +14,6 @@ import { parseLinkPreview } from './parser'
 
 // 링크 미리보기 서비스 — 권한 → 요청 빈도 제한 → 외부 요청(safe-fetch) → 파싱 → DTO.
 // 결정: decisions/link-preview.md S10(실패 분류)·P8(빈 결과)·P13(응답 길이)·R1~R4(빈도 제한)·L1(로그), decisions/error-handling.md E1.
-
-/** 차단된 주소의 `details[].code`. 어느 규칙에 걸렸는지는 어디에도 담지 않는다(S10) */
-export const URL_NOT_ALLOWED_CODE = 'not_allowed'
 
 export const FETCH_FAILED_EVENT = 'link_preview.fetch_failed'
 

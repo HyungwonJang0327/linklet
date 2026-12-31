@@ -62,7 +62,7 @@ v2/
 └─ e2e/                         # Playwright
 ```
 
-의존 방향: `app → features → shared`, `features/*/server → server`. 역방향 금지. 기능끼리는 `features/{x}/index.ts` 로만. 클라이언트 코드에서 `server/`·`features/*/server/` import 금지 — ESLint로 강제.
+의존 방향: `app → features → shared`, `features/*/server → server`. 역방향 금지. 기능끼리는 `features/{x}/index.ts` 로만(서버 전용 공개 API 를 나눈 기능은 `features/{x}/server/index.ts` 도). 클라이언트 코드에서 `server/`·`features/*/server/` import 금지 — ESLint로 강제.
 
 ## 3. 기술 스택
 
