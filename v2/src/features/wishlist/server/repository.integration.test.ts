@@ -316,4 +316,104 @@ describe.skipIf(!reachable)('wishlist repository — 통합 (로컬 테스트 DB
       expect(rows.map((row) => row.position).sort((a, b) => a - b)).toEqual([-2, -1, 0])
     })
   })
+
+  describe('findItemOwnership · updateItem · deleteItem', () => {
+    const PAST = new Date(Date.UTC(2026, 0, 1))
+    const setup = async (price: { price?: string; currency?: string } = {}) => {
+      const wishlist = await db.wishlist.create({
+        data: {
+          userId: ownerId,
+          title: '생일',
+          isPublic: false,
+          updatedAt: PAST,
+          items: {
+            create: [
+              { title: '컵', productUrl: 'https://a.example/', position: 0, ...price },
+              { title: '접시', productUrl: 'https://b.example/', position: 1 },
+            ],
+          },
+        },
+        include: { items: { orderBy: { position: 'asc' } } },
+      })
+      const [cup, plate] = wishlist.items
+      if (cup === undefined || plate === undefined) throw new Error('setup failed')
+      return { wishlistId: wishlist.id, cup, plate }
+    }
+    const touched = async (id: string) =>
+      (await db.wishlist.findUniqueOrThrow({ where: { id } })).updatedAt > PAST
+    const priceOf = async (id: string) => {
+      const row = await db.wishlistItem.findUniqueOrThrow({ where: { id } })
+      return [row.price?.toString() ?? null, row.currency]
+    }
+
+    it('소유자 확인은 위시리스트 기준, 없는 id 는 null', async () => {
+      const { wishlistId, cup } = await setup()
+      expect(await repository.findItemOwnership(cup.id)).toEqual({
+        wishlistId,
+        userId: ownerId,
+        isPublic: false,
+      })
+      expect(await repository.findItemOwnership(MISSING_ID)).toBeNull()
+    })
+
+    it('보낸 필드만 바꾸고 위시리스트 수정 시각을 올린다 — 다른 아이템은 그대로', async () => {
+      const { wishlistId, cup, plate } = await setup({ price: '100', currency: 'KRW' })
+      const result = await repository.updateItem(cup.id, wishlistId, { isReceived: true })
+      expect(result).toMatchObject({
+        ok: true,
+        item: { id: cup.id, title: '컵', currency: 'KRW', isReceived: true },
+      })
+      expect(await touched(wishlistId)).toBe(true)
+      expect(await db.wishlistItem.findUnique({ where: { id: plate.id } })).toEqual(plate)
+    })
+
+    it.each([
+      ['가격만 바꾸면 통화 유지', { price: '200' }, ['200', 'KRW']],
+      ['통화만 바꾸기', { currency: 'USD' }, ['100', 'USD']],
+      ['통화만 비우기', { currency: null }, ['100', null]],
+      ['가격을 비우면 통화도', { price: null }, [null, null]],
+    ])('가격·통화 — %s', async (_name, input, expected) => {
+      const { wishlistId, cup } = await setup({ price: '100', currency: 'KRW' })
+      expect(await repository.updateItem(cup.id, wishlistId, input)).toMatchObject({ ok: true })
+      expect(await priceOf(cup.id)).toEqual(expected)
+    })
+
+    it('가격이 없는 아이템에 통화만 보내면 거절하고 그대로 둔다', async () => {
+      const { wishlistId, cup } = await setup()
+      expect(
+        await repository.updateItem(cup.id, wishlistId, { title: '새 이름', currency: 'KRW' }),
+      ).toEqual({ ok: false, reason: 'currency_without_price' })
+      expect(await db.wishlistItem.findUnique({ where: { id: cup.id } })).toEqual(cup)
+      expect(await touched(wishlistId)).toBe(false)
+    })
+
+    it('가격 비우기와 통화 바꾸기가 겹쳐도 통화만 남지 않는다', async () => {
+      for (let round = 0; round < 5; round++) {
+        const { wishlistId, cup } = await setup({ price: '100', currency: 'KRW' })
+        await Promise.all([
+          repository.updateItem(cup.id, wishlistId, { price: null }),
+          repository.updateItem(cup.id, wishlistId, { currency: 'USD' }),
+        ])
+        expect(await priceOf(cup.id)).toEqual([null, null])
+      }
+    })
+
+    it('하나만 지우고 위시리스트 수정 시각을 올린다', async () => {
+      const { wishlistId, cup, plate } = await setup()
+      expect(await repository.deleteItem(cup.id, wishlistId)).toBe(true)
+      expect(await db.wishlistItem.findMany()).toEqual([plate])
+      expect(await touched(wishlistId)).toBe(true)
+    })
+
+    it('없는 아이템 — 수정은 not_found, 삭제는 false, 수정 시각 그대로', async () => {
+      const { wishlistId } = await setup()
+      expect(await repository.updateItem(MISSING_ID, wishlistId, { title: 'x' })).toEqual({
+        ok: false,
+        reason: 'not_found',
+      })
+      expect(await repository.deleteItem(MISSING_ID, wishlistId)).toBe(false)
+      expect(await repository.deleteItem(MISSING_ID, MISSING_ID)).toBe(false)
+      expect(await touched(wishlistId)).toBe(false)
+    })
+  })
 })
