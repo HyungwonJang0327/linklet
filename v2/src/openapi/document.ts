@@ -99,6 +99,24 @@ const loginRequired = {
 /** 헬스 체크 응답 — 인프라 API 라 기능 폴더가 없어 여기에 둔다(FEATURES I01) */
 const healthDtoSchema = z.object({ status: z.literal('ok') }).check(z.meta({ id: 'HealthDto' }))
 
+/** 경로의 위시리스트 id */
+const wishlistIdParams = {
+  requestParams: {
+    path: z.object({
+      id: z
+        .string()
+        .check(z.meta({ description: '위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)' })),
+    }),
+  },
+} satisfies Partial<ZodOpenApiOperationObject>
+
+/** 위시리스트 하나를 다루는 API 의 공통 실패(authorization P5) */
+const WISHLIST_ACCESS_ERRORS = {
+  UNAUTHENTICATED: '로그인 필요',
+  FORBIDDEN: '남의 공개 위시리스트',
+  NOT_FOUND: '없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)',
+} satisfies Partial<Record<ErrorCode, string>>
+
 const paths: ZodOpenApiObject['paths'] = {
   '/api/health': {
     get: {
@@ -171,6 +189,21 @@ const paths: ZodOpenApiObject['paths'] = {
           },
           { write: true },
         ),
+      },
+    },
+  },
+  '/api/wishlists/{id}': {
+    get: {
+      operationId: 'getMyWishlist',
+      summary: '내 위시리스트 상세',
+      description:
+        '위시리스트와 아이템 전부를 순서대로(F17). 소유자의 편집 화면용이라 관리자도 남의 것은 읽지 못한다. 공유 페이지는 이 API 를 쓰지 않는다.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      responses: {
+        '200': okResponse('위시리스트 상세', wishlistDetailDtoSchema),
+        ...errorResponses(WISHLIST_ACCESS_ERRORS),
       },
     },
   },
