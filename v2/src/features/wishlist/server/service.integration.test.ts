@@ -237,5 +237,32 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
         )
       })
     })
+
+    describe('removeWishlist', () => {
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'ok', 'ok'],
+      ])('%s — 공개 %s · 비공개 %s, 거부되면 남아 있다', async (who, whenPublic, whenPrivate) => {
+        const cases = [
+          { row: await make(true), expected: whenPublic },
+          { row: await make(false), expected: whenPrivate },
+        ]
+        for (const { row, expected } of cases) {
+          expect(await outcome(service.removeWishlist(as(who), row.id))).toBe(expected)
+          const left = await db.wishlist.count({ where: { id: row.id } })
+          expect(left).toBe(expected === 'ok' ? 0 : 1)
+        }
+      })
+
+      it('이미 지운 것·없는 id — NOT_FOUND', async () => {
+        const { id } = await make(true)
+        await service.removeWishlist(as('owner'), id)
+        for (const target of [id, MISSING_ID, 'not-a-uuid']) {
+          expect(await outcome(service.removeWishlist(as('owner'), target))).toBe('NOT_FOUND')
+        }
+      })
+    })
   })
 })

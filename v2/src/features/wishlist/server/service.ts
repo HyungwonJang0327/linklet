@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { requireOwner, requireUser, type Requester } from '@/features/auth'
+import { requireOwner, requireOwnerOrAdmin, requireUser, type Requester } from '@/features/auth'
 import { AppError } from '@/shared/lib/api-error'
 import { checkUrlRules } from '@/shared/lib/safe-fetch'
 import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
@@ -10,6 +10,7 @@ import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import {
   createWishlistWithinLimit,
+  deleteWishlist,
   findWishlistDetail,
   findWishlistOwnership,
   listWishlistsByOwner,
@@ -126,4 +127,10 @@ export async function updateMyWishlist(
   const row = await updateWishlist(id, input)
   if (row === null) throw new AppError('NOT_FOUND')
   return toDetailDto(row)
+}
+
+/** 위시리스트와 아이템을 지운다(F17). 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
+export async function removeWishlist(requester: Requester, id: string): Promise<void> {
+  requireOwnerOrAdmin(requester, await loadWishlist(requester, id, findWishlistOwnership))
+  if (!(await deleteWishlist(id))) throw new AppError('NOT_FOUND')
 }
