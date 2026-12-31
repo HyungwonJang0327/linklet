@@ -96,4 +96,12 @@ describe.skipIf(!reachable)('/api/wishlists/{id} — 통합 (로컬 테스트 DB
     expect((await res.json()).error).toMatchObject({ code: 'VALIDATION_FAILED', details })
     expect(await db.wishlist.findUnique({ where: { id } })).toMatchObject({ title: '생일' })
   })
+
+  it('DELETE — 204 본문 없음, 다시 지우면 404', async () => {
+    const res = await call('DELETE', id)
+    expect(res.status).toBe(204)
+    expect(await res.text()).toBe('')
+    expect(await db.wishlist.count()).toBe(0)
+    expect((await call('DELETE', id)).status).toBe(404)
+  })
 })

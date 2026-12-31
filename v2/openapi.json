@@ -677,6 +677,76 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "removeWishlist",
+        "summary": "위시리스트 삭제",
+        "description": "아이템까지 지운다(F17). 소유자, 또는 제재하는 관리자(authorization P3).",
+        "tags": [
+          "wishlist"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "삭제됨 — 본문 없음"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },

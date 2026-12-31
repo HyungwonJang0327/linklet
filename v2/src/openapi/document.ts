@@ -227,6 +227,18 @@ const paths: ZodOpenApiObject['paths'] = {
         ),
       },
     },
+    delete: {
+      operationId: 'removeWishlist',
+      summary: '위시리스트 삭제',
+      description: '아이템까지 지운다(F17). 소유자, 또는 제재하는 관리자(authorization P3).',
+      tags: ['wishlist'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      responses: {
+        '204': { description: '삭제됨 — 본문 없음' },
+        ...errorResponses(WISHLIST_ACCESS_ERRORS, { write: true }),
+      },
+    },
   },
 }
 
