@@ -10,6 +10,7 @@ import {
   createWishlistInputSchema,
   deleteItemsInputSchema,
   ITEM_TEXT_MAX,
+  reorderItemsInputSchema,
   updateItemInputSchema,
   updateWishlistInputSchema,
   WISHLIST_CATEGORIES,
@@ -307,17 +308,20 @@ describe('updateItemInputSchema', () => {
   })
 })
 
-describe('deleteItemsInputSchema', () => {
+describe.each([
+  ['deleteItemsInputSchema', deleteItemsInputSchema],
+  ['reorderItemsInputSchema', reorderItemsInputSchema],
+])('%s', (_schemaName, schema) => {
   const uuid = (n: number) => `019b0000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`
   const ids = (count: number) => Array.from({ length: count }, (_, index) => uuid(index))
 
   it.each([1, MAX_ITEMS_PER_WISHLIST])('%d개 통과', (count) => {
     const body = { itemIds: ids(count) }
-    expect(z.parse(deleteItemsInputSchema, body)).toEqual(body)
+    expect(z.parse(schema, body)).toEqual(body)
   })
 
   it('소문자로 맞춘다', () => {
-    expect(z.parse(deleteItemsInputSchema, { itemIds: [uuid(10).toUpperCase()] })).toEqual({
+    expect(z.parse(schema, { itemIds: [uuid(10).toUpperCase()] })).toEqual({
       itemIds: [uuid(10)],
     })
   })
@@ -335,6 +339,6 @@ describe('deleteItemsInputSchema', () => {
     ['배열 아님', uuid(1), { path: 'itemIds', code: 'invalid_type' }],
     ['없음', undefined, { path: 'itemIds', code: 'invalid_type' }],
   ])('%s 거부', (_name, itemIds, expected) => {
-    expect(errorsOf(deleteItemsInputSchema, { itemIds })).toEqual([expected])
+    expect(errorsOf(schema, { itemIds })).toEqual([expected])
   })
 })

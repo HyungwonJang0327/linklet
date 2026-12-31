@@ -12,6 +12,7 @@ import {
   createWishlistInputSchema,
   deleteItemsInputSchema,
   itemDtoSchema,
+  reorderItemsInputSchema,
   updateItemInputSchema,
   updateWishlistInputSchema,
   wishlistDetailDtoSchema,
@@ -280,6 +281,30 @@ const paths: ZodOpenApiObject['paths'] = {
               '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
             ...WISHLIST_ACCESS_ERRORS,
             LIMIT_REACHED: '위시리스트당 아이템 100개 상한(F39)',
+          },
+          { write: true },
+        ),
+      },
+    },
+  },
+  '/api/wishlists/{id}/items/order': {
+    put: {
+      operationId: 'changeItemOrder',
+      summary: '아이템 순서 변경',
+      description:
+        '`itemIds` 의 순서가 새 순서가 된다(F22). **지금 아이템 전체**를 보낸다(wishlist W17). 소유자만.',
+      tags: ['item'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      requestBody: { required: true, content: json(reorderItemsInputSchema) },
+      responses: {
+        '204': { description: '순서 변경됨 — 본문 없음' },
+        ...errorResponses(
+          {
+            VALIDATION_FAILED: '`itemIds` 가 비었거나 100개 초과, 중복, UUID 아님',
+            ...WISHLIST_ACCESS_ERRORS,
+            CONFLICT:
+              '지금 아이템 전체와 다름(다른 탭에서 추가·삭제된 경우 포함) — 순서를 바꾸지 않았다. 새로고침 안내',
           },
           { write: true },
         ),

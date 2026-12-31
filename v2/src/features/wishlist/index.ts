@@ -17,6 +17,8 @@ export {
   deleteItemsInputSchema,
   type DeleteItemsInput,
   ITEM_TEXT_MAX,
+  reorderItemsInputSchema,
+  type ReorderItemsInput,
   updateItemInputSchema,
   type UpdateItemInput,
   updateWishlistInputSchema,
