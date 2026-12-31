@@ -8,12 +8,13 @@ import {
   createItemInputSchema,
   createWishlistInputSchema,
   ITEM_TEXT_MAX,
+  updateItemInputSchema,
   updateWishlistInputSchema,
   WISHLIST_CATEGORIES,
   WISHLIST_TEXT_MAX,
 } from './schema'
 
-// decisions/wishlist.md W1~W6·W21·W22 — 입력 경계값
+// decisions/wishlist.md W1~W6·W21~W23 — 입력 경계값
 
 const errorsOf = (schema: z.ZodMiniType, body: unknown) => {
   const result = z.safeParse(schema, body)
@@ -257,5 +258,49 @@ describe('updateWishlistInputSchema', () => {
 
   it('카테고리 목록은 Prisma enum 과 같다', () => {
     expect([...WISHLIST_CATEGORIES].sort()).toEqual(Object.values(WishlistCategory).sort())
+  })
+})
+
+describe('updateItemInputSchema', () => {
+  const parse = (body: unknown) => z.parse(updateItemInputSchema, body)
+  const errors = (body: unknown) => errorsOf(updateItemInputSchema, body)
+
+  it.each([
+    { title: '접시' },
+    { isReceived: true },
+    { price: '59000' },
+    { price: null },
+    { currency: 'KRW' },
+    { price: null, currency: null },
+    { description: null, imageUrl: null, siteName: null },
+  ])('보낸 필드만 남는다 — 생략한 필드를 null 로 채우지 않는다 %j', (body) => {
+    expect(parse(body)).toStrictEqual(body)
+  })
+
+  it('추가와 같은 규칙으로 정리한다', () => {
+    expect(
+      parse({ title: ' 접시 ', description: ' ', productUrl: 'https://Shop.example.com/상' }),
+    ).toEqual({
+      title: '접시',
+      description: null,
+      productUrl: 'https://shop.example.com/%EC%83%81',
+    })
+  })
+
+  it.each([
+    ['바꿀 필드 없음', {}, { path: '', code: 'custom' }],
+    ['바꿀 수 없는 필드만', { position: 1, wishlistId: 'x' }, { path: '', code: 'custom' }],
+    ['빈 제목', { title: ' ' }, { path: 'title', code: 'too_small' }],
+    ['상품 링크 비우기', { productUrl: null }, { path: 'productUrl', code: 'invalid_type' }],
+    [
+      'http(s) 아님',
+      { productUrl: 'ftp://a.example' },
+      { path: 'productUrl', code: 'invalid_format' },
+    ],
+    ['NUL 문자', { siteName: 'a\u0000' }, { path: 'siteName', code: 'custom' }],
+    ['가격을 비우며 통화', { price: null, currency: 'KRW' }, { path: 'currency', code: 'custom' }],
+    ['문자열 받음 표시', { isReceived: 'true' }, { path: 'isReceived', code: 'invalid_type' }],
+  ])('%s 거부', (_name, body, expected) => {
+    expect(errors(body)).toEqual([expected])
   })
 })

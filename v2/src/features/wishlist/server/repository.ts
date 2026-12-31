@@ -3,9 +3,14 @@ import 'server-only'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
-import type { CreateItemInput, CreateWishlistInput, UpdateWishlistInput } from '../schema'
+import type {
+  CreateItemInput,
+  CreateWishlistInput,
+  UpdateItemInput,
+  UpdateWishlistInput,
+} from '../schema'
 
-// 위시리스트 저장소 — FEATURES F13~F17·F19·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
+// 위시리스트 저장소 — FEATURES F13~F17·F19·F21·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
 // - select 를 명시한다. `user` 관계는 붙이지 않는다(CLAUDE.md 함정 3). `userId` 는 서비스의 소유자 판정용이고 DTO 로 내보내지 않는다
 // - Date·Decimal 을 그대로 돌려준다. ISO 문자열·10진 문자열로 바꾸는 것은 서비스의 DTO 변환이 한다
 // - id 는 UUID 형식이어야 한다. 형식이 아니면 Prisma 가 throw 하므로 호출하는 쪽이 먼저 거른다(W19)
@@ -112,6 +117,22 @@ export async function deleteWishlist(id: string): Promise<boolean> {
   return count > 0
 }
 
+/**
+ * 위시리스트 행을 잠근다. 없으면 false. 아이템을 바꾸는 트랜잭션은 **전부 이것부터** 부른다 —
+ * 같은 위시리스트의 변경이 줄을 서고, 잠그는 순서(위시리스트 → 아이템)가 같아 교착이 생기지 않는다
+ */
+async function lockWishlist(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "wishlists" WHERE "id" = ${id}::uuid FOR UPDATE
+  `
+  return locked.length > 0
+}
+
+/** 아이템 변경도 위시리스트의 수정 시각을 올린다(W13) — 목록 맨 위로 */
+async function touchWishlist(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  await tx.wishlist.update({ where: { id }, data: { updatedAt: new Date() } })
+}
+
 export type CreateItemResult =
   | { readonly ok: true; readonly item: ItemRow }
   | { readonly ok: false; readonly reason: 'not_found' | 'limit' }
@@ -126,10 +147,7 @@ export function createItemWithinLimit(
   max: number,
 ): Promise<CreateItemResult> {
   return db.$transaction(async (tx): Promise<CreateItemResult> => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "wishlists" WHERE "id" = ${wishlistId}::uuid FOR UPDATE
-    `
-    if (locked.length === 0) return { ok: false, reason: 'not_found' }
+    if (!(await lockWishlist(tx, wishlistId))) return { ok: false, reason: 'not_found' }
 
     const { _count, _min } = await tx.wishlistItem.aggregate({
       where: { wishlistId },
@@ -142,8 +160,66 @@ export function createItemWithinLimit(
       data: { ...input, wishlistId, position: (_min.position ?? 1) - 1 },
       select: ITEM_SELECT,
     })
-    // 아이템 변경도 위시리스트의 수정 시각을 올린다(W13) — 목록 맨 위로
-    await tx.wishlist.update({ where: { id: wishlistId }, data: { updatedAt: new Date() } })
+    await touchWishlist(tx, wishlistId)
     return { ok: true, item }
+  })
+}
+
+export type ItemOwnership = {
+  readonly wishlistId: string
+  readonly userId: string
+  readonly isPublic: boolean
+}
+
+/** 아이템의 권한은 위시리스트의 소유자·공개 여부로 판정한다(AUDIT M1 — 아이템 id 만으로 남의 것을 바꾸던 문제). 없으면 null */
+export async function findItemOwnership(id: string): Promise<ItemOwnership | null> {
+  const row = await db.wishlistItem.findUnique({
+    where: { id },
+    select: { wishlistId: true, wishlist: { select: { userId: true, isPublic: true } } },
+  })
+  return row === null ? null : { wishlistId: row.wishlistId, ...row.wishlist }
+}
+
+export type UpdateItemResult =
+  | { readonly ok: true; readonly item: ItemRow }
+  | { readonly ok: false; readonly reason: 'not_found' | 'currency_without_price' }
+
+/**
+ * 보낸 필드만 바꾼다. 가격을 비우면 통화도 비우고, 가격이 없는 아이템에 통화만 보내면 거절한다(W23).
+ * 저장된 가격은 잠근 뒤에 읽는다 — 동시에 가격을 비우는 요청과 겹쳐 통화만 남지 않게.
+ */
+export function updateItem(
+  id: string,
+  wishlistId: string,
+  input: UpdateItemInput,
+): Promise<UpdateItemResult> {
+  return db.$transaction(async (tx): Promise<UpdateItemResult> => {
+    const locked = await lockWishlist(tx, wishlistId)
+    const current = locked
+      ? await tx.wishlistItem.findUnique({ where: { id }, select: { price: true } })
+      : null
+    if (current === null) return { ok: false, reason: 'not_found' }
+    if (typeof input.currency === 'string' && input.price === undefined && current.price === null) {
+      return { ok: false, reason: 'currency_without_price' }
+    }
+
+    const item = await tx.wishlistItem.update({
+      where: { id },
+      data: input.price === null ? { ...input, currency: null } : input,
+      select: ITEM_SELECT,
+    })
+    await touchWishlist(tx, wishlistId)
+    return { ok: true, item }
+  })
+}
+
+/** 아이템 하나를 지운다. 이미 없으면 false */
+export function deleteItem(id: string, wishlistId: string): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    if (!(await lockWishlist(tx, wishlistId))) return false
+    const { count } = await tx.wishlistItem.deleteMany({ where: { id, wishlistId } })
+    if (count === 0) return false
+    await touchWishlist(tx, wishlistId)
+    return true
   })
 }

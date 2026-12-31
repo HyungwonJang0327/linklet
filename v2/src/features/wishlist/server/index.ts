@@ -5,8 +5,10 @@ import 'server-only'
 export {
   addItem,
   createWishlist,
+  editItem,
   getMyWishlist,
   listMyWishlists,
+  removeItem,
   removeWishlist,
   updateMyWishlist,
 } from './service'

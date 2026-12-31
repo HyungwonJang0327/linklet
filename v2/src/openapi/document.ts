@@ -11,6 +11,7 @@ import {
   createItemInputSchema,
   createWishlistInputSchema,
   itemDtoSchema,
+  updateItemInputSchema,
   updateWishlistInputSchema,
   wishlistDetailDtoSchema,
   wishlistSummaryDtoSchema,
@@ -118,6 +119,24 @@ const WISHLIST_ACCESS_ERRORS = {
   UNAUTHENTICATED: '로그인 필요',
   FORBIDDEN: '남의 공개 위시리스트',
   NOT_FOUND: '없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)',
+} satisfies Partial<Record<ErrorCode, string>>
+
+/** 경로의 아이템 id */
+const itemIdParams = {
+  requestParams: {
+    path: z.object({
+      id: z
+        .string()
+        .check(z.meta({ description: '아이템 id(UUID). 형식이 틀려도 404 다(wishlist W19)' })),
+    }),
+  },
+} satisfies Partial<ZodOpenApiOperationObject>
+
+/** 아이템 하나를 다루는 API 의 공통 실패 — 위시리스트 기준(authorization P5) */
+const ITEM_ACCESS_ERRORS = {
+  UNAUTHENTICATED: '로그인 필요',
+  FORBIDDEN: '남의 공개 위시리스트의 아이템',
+  NOT_FOUND: '없는 아이템, 또는 남의 비공개 위시리스트의 아이템(구분하지 않는다)',
 } satisfies Partial<Record<ErrorCode, string>>
 
 const paths: ZodOpenApiObject['paths'] = {
@@ -263,6 +282,42 @@ const paths: ZodOpenApiObject['paths'] = {
           },
           { write: true },
         ),
+      },
+    },
+  },
+  '/api/items/{id}': {
+    patch: {
+      operationId: 'editItem',
+      summary: '아이템 수정 · 받음 표시',
+      description:
+        '보낸 필드만 바꾼다(F21). null 은 비우기. 소유자만 — 관리자도 남의 것은 고치지 못한다.\n\n' +
+        '`price: null` 이면 통화도 같이 비운다. 가격이 없는 아이템에 `currency` 만 보내면 400(wishlist W23).',
+      tags: ['item'],
+      ...loginRequired,
+      ...itemIdParams,
+      requestBody: { required: true, content: json(updateItemInputSchema) },
+      responses: {
+        '200': okResponse('바뀐 아이템', itemDtoSchema),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+            ...ITEM_ACCESS_ERRORS,
+          },
+          { write: true },
+        ),
+      },
+    },
+    delete: {
+      operationId: 'removeItem',
+      summary: '아이템 삭제',
+      description: '아이템 하나를 지운다(F21). 소유자, 또는 제재하는 관리자(authorization P3).',
+      tags: ['item'],
+      ...loginRequired,
+      ...itemIdParams,
+      responses: {
+        '204': { description: '삭제됨 — 본문 없음' },
+        ...errorResponses(ITEM_ACCESS_ERRORS, { write: true }),
       },
     },
   },

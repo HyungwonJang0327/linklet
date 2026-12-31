@@ -15,6 +15,8 @@ export {
   createWishlistInputSchema,
   type CreateWishlistInput,
   ITEM_TEXT_MAX,
+  updateItemInputSchema,
+  type UpdateItemInput,
   updateWishlistInputSchema,
   type UpdateWishlistInput,
   WISHLIST_CATEGORIES,
