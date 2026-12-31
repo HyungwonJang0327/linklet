@@ -42,3 +42,23 @@ export const HTTP_URL_MAX = 2048
 export const httpUrl = z
   .string()
   .check(z.trim(), z.maxLength(HTTP_URL_MAX), z.url({ protocol: /^https?$/ }))
+
+/**
+ * 문자열 길이 상한 — **코드 포인트** 기준(이모지 1자, decisions/wishlist.md W2). 링크 미리보기가 자르는 단위(P13)와 같다.
+ * Zod `maxLength` 는 UTF-16 길이라 이모지를 2로 센다. 실패 code 는 `maxLength` 와 같은 `too_big` 이라 화면이 구분할 필요가 없다.
+ */
+export function maxCodePoints(max: number) {
+  return z.check<string>((payload) => {
+    const text = payload.value
+    // 코드 포인트 수는 UTF-16 길이의 절반 이상·그 길이 이하 — 이 범위 밖이면 세지 않고 정해진다(긴 입력을 펼치지 않는다)
+    if (text.length <= max) return
+    if (text.length <= max * 2 && [...text].length <= max) return
+    payload.issues.push({
+      code: 'too_big',
+      origin: 'string',
+      maximum: max,
+      inclusive: true,
+      input: text,
+    })
+  })
+}

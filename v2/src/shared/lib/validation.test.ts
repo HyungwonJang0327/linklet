@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { AppError, ERROR_CODE_TABLE } from './api-error'
-import { FIELD_PATH_MAX, HTTP_URL_MAX, httpUrl, parseOrThrow, toFieldErrors } from './validation'
+import {
+  FIELD_PATH_MAX,
+  HTTP_URL_MAX,
+  httpUrl,
+  maxCodePoints,
+  parseOrThrow,
+  toFieldErrors,
+} from './validation'
 
 // decisions/api-response.md V2 — 검증 실패는 400 VALIDATION_FAILED + details[{ path, code }]
 
@@ -171,5 +178,33 @@ describe('httpUrl', () => {
 
   it('내부망 주소도 형식은 통과한다 — 차단은 safe-fetch 가 한다', () => {
     expect(z.parse(httpUrl, 'http://127.0.0.1/admin')).toBe('http://127.0.0.1/admin')
+  })
+})
+
+describe('maxCodePoints', () => {
+  const schema = z.string().check(maxCodePoints(3))
+
+  it.each([
+    ['빈 문자열', ''],
+    ['한글 3자', '가나다'],
+    ['이모지 3개(UTF-16 6)', '🎁🎂🎄'],
+    ['섞어서 3자', 'a🎁가'],
+  ])('%s 통과', (_name, value) => {
+    expect(z.parse(schema, value)).toBe(value)
+  })
+
+  it.each([
+    ['한글 4자', '가나다라'],
+    ['이모지 4개', '🎁🎂🎄🎈'],
+    ['섞어서 4자', 'a🎁가b'],
+    ['상한의 두 배를 넘는 길이', 'a'.repeat(7)],
+  ])('%s → too_big', (_name, value) => {
+    expect(toFieldErrors(issuesOf(schema, value))).toEqual([{ path: '', code: 'too_big' }])
+  })
+
+  it('합성 이모지는 이루는 코드 포인트 수대로 센다', () => {
+    // 👩‍👧 = 👩 + ZWJ + 👧
+    expect(z.parse(schema, '👩‍👧')).toBe('👩‍👧')
+    expect(toFieldErrors(issuesOf(schema, '👩‍👧!'))).toEqual([{ path: '', code: 'too_big' }])
   })
 })
