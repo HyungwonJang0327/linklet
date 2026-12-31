@@ -3,7 +3,7 @@ import 'server-only'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
-import type { CreateWishlistInput } from '../schema'
+import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 
 // 위시리스트 저장소 — FEATURES F13~F17·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
 // - select 를 명시한다. `user` 관계는 붙이지 않는다(CLAUDE.md 함정 3). `userId` 는 서비스의 소유자 판정용이고 DTO 로 내보내지 않는다
@@ -91,4 +91,22 @@ export function createWishlistWithinLimit(
       select: DETAIL_SELECT,
     })
   })
+}
+
+/**
+ * 보낸 필드만 바꾸고 바뀐 상세를 돌려준다. 그 사이 지워졌으면 null.
+ * 없는 행에 `update` 를 쓰면 예외(P2025)가 되어 예상된 실패가 섞이므로 `updateMany` 로 개수를 본다.
+ */
+export async function updateWishlist(
+  id: string,
+  input: UpdateWishlistInput,
+): Promise<WishlistDetailRow | null> {
+  const { count } = await db.wishlist.updateMany({ where: { id }, data: input })
+  return count === 0 ? null : findWishlistDetail(id)
+}
+
+/** 위시리스트와 아이템(FK cascade)을 지운다. 이미 없으면 false */
+export async function deleteWishlist(id: string): Promise<boolean> {
+  const { count } = await db.wishlist.deleteMany({ where: { id } })
+  return count > 0
 }

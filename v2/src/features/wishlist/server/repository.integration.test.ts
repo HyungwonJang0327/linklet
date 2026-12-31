@@ -181,4 +181,58 @@ describe.skipIf(!reachable)('wishlist repository — 통합 (로컬 테스트 DB
       expect(await db.wishlist.count({ where: { userId: ownerId } })).toBe(max)
     })
   })
+
+  describe('updateWishlist · deleteWishlist', () => {
+    const PAST = new Date(Date.UTC(2026, 0, 1))
+    const createOld = (title: string) =>
+      db.wishlist.create({
+        data: {
+          userId: ownerId,
+          title,
+          description: '설명',
+          category: 'birthday',
+          updatedAt: PAST,
+          items: { create: { title: '컵', productUrl: 'https://shop.example.com/' } },
+        },
+      })
+
+    it('보낸 필드만 바꾸고 수정 시각을 올린다 — 다른 위시리스트는 그대로', async () => {
+      const target = await createOld('대상')
+      const other = await createOld('다른 것')
+
+      const row = await repository.updateWishlist(target.id, { isPublic: false })
+      expect(row).toMatchObject({
+        title: '대상',
+        description: '설명',
+        category: 'birthday',
+        isPublic: false,
+        shareId: target.shareId,
+      })
+      expect(row?.items).toHaveLength(1)
+      expect(row?.updatedAt.getTime()).toBeGreaterThan(PAST.getTime())
+      expect(await db.wishlist.findUnique({ where: { id: other.id } })).toEqual(other)
+    })
+
+    it('null 은 비운다', async () => {
+      const { id } = await createOld('대상')
+      const row = await repository.updateWishlist(id, { description: null, category: null })
+      expect(row).toMatchObject({ title: '대상', description: null, category: null })
+    })
+
+    it('삭제하면 아이템도 지워진다 — 다른 위시리스트는 그대로', async () => {
+      const target = await createOld('대상')
+      const other = await createOld('다른 것')
+
+      expect(await repository.deleteWishlist(target.id)).toBe(true)
+      expect(await db.wishlist.findMany({ select: { id: true } })).toEqual([{ id: other.id }])
+      expect(await db.wishlistItem.findMany({ select: { wishlistId: true } })).toEqual([
+        { wishlistId: other.id },
+      ])
+    })
+
+    it('없는 id — 수정은 null, 삭제는 false', async () => {
+      expect(await repository.updateWishlist(MISSING_ID, { title: '새 제목' })).toBeNull()
+      expect(await repository.deleteWishlist(MISSING_ID)).toBe(false)
+    })
+  })
 })
