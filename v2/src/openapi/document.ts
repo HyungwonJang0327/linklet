@@ -7,7 +7,11 @@ import {
 import * as z from 'zod/mini'
 
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
-import { wishlistSummaryDtoSchema } from '@/features/wishlist'
+import {
+  createWishlistInputSchema,
+  wishlistDetailDtoSchema,
+  wishlistSummaryDtoSchema,
+} from '@/features/wishlist'
 import { ERROR_CODE_TABLE, type ErrorCode, statusOf } from '@/shared/lib/api-error'
 import { apiErrorBodySchema, dataBodySchema, listBodySchema } from '@/shared/lib/api-schemas'
 
@@ -30,6 +34,16 @@ const CROSS_ORIGIN_WRITE =
 /** 단일 리소스 성공 응답 */
 function okResponse(description: string, data: z.ZodMiniType) {
   return { description, content: json(dataBodySchema(data)) }
+}
+
+/** 생성 성공 응답 — 201 + `Location`(api-response R10) */
+function createdResponse(description: string, data: z.ZodMiniType) {
+  return {
+    ...okResponse(description, data),
+    headers: z.object({
+      Location: z.string().check(z.meta({ description: '만든 리소스의 API 경로' })),
+    }),
+  }
 }
 
 /** 목록 성공 응답 */
@@ -135,6 +149,28 @@ const paths: ZodOpenApiObject['paths'] = {
       responses: {
         '200': okListResponse('목록 — 없으면 빈 배열', wishlistSummaryDtoSchema),
         ...errorResponses({ UNAUTHENTICATED: '로그인 필요' }),
+      },
+    },
+    post: {
+      operationId: 'createWishlist',
+      summary: '위시리스트 생성',
+      description:
+        '제목과 선택적인 첫 아이템 1개로 만든다(F14). 공개가 기본이고 설명·카테고리·공개 여부는 만든 뒤에 바꾼다.\n\n' +
+        '첫 아이템은 같은 트랜잭션이라 실패하면 위시리스트도 만들어지지 않는다. 미리보기 값은 클라이언트가 보낸 것을 검사해 저장한다.',
+      tags: ['wishlist'],
+      ...loginRequired,
+      requestBody: { required: true, content: json(createWishlistInputSchema) },
+      responses: {
+        '201': createdResponse('만든 위시리스트', wishlistDetailDtoSchema),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`item.imageUrl` · `not_allowed`)',
+            UNAUTHENTICATED: '로그인 필요',
+            LIMIT_REACHED: '위시리스트 20개 상한(F39)',
+          },
+          { write: true },
+        ),
       },
     },
   },
