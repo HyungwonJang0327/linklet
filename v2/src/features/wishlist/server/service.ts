@@ -6,13 +6,15 @@ import { checkUrlRules } from '@/shared/lib/safe-fetch'
 import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import type { ItemDto, WishlistDetailDto, WishlistSummaryDto } from '../dto'
-import { MAX_WISHLISTS_PER_USER } from '../limits'
-import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
+import { MAX_ITEMS_PER_WISHLIST, MAX_WISHLISTS_PER_USER } from '../limits'
+import type { CreateItemInput, CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import {
+  createItemWithinLimit,
   createWishlistWithinLimit,
   deleteWishlist,
   findWishlistDetail,
   findWishlistOwnership,
+  type ItemRow,
   listWishlistsByOwner,
   updateWishlist,
   type WishlistDetailRow,
@@ -34,7 +36,7 @@ function toSummaryDto(row: WishlistSummaryRow): WishlistSummaryDto {
   }
 }
 
-function toItemDto(row: WishlistDetailRow['items'][number]): ItemDto {
+function toItemDto(row: ItemRow): ItemDto {
   return {
     id: row.id,
     title: row.title,
@@ -133,4 +135,21 @@ export async function updateMyWishlist(
 export async function removeWishlist(requester: Requester, id: string): Promise<void> {
   requireOwnerOrAdmin(requester, await loadWishlist(requester, id, findWishlistOwnership))
   if (!(await deleteWishlist(id))) throw new AppError('NOT_FOUND')
+}
+
+/**
+ * 위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만 — 관리자도 남의 것에는 추가하지 못한다(P3).
+ * 이미지 주소 차단 → 400 · 상한(100개) 초과 → 422 `LIMIT_REACHED` · 확인과 추가 사이에 지워졌으면 404
+ */
+export async function addItem(
+  requester: Requester,
+  wishlistId: string,
+  input: CreateItemInput,
+): Promise<ItemDto> {
+  requireOwner(requester, await loadWishlist(requester, wishlistId, findWishlistOwnership))
+  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+
+  const result = await createItemWithinLimit(wishlistId, input, MAX_ITEMS_PER_WISHLIST)
+  if (!result.ok) throw new AppError(result.reason === 'limit' ? 'LIMIT_REACHED' : 'NOT_FOUND')
+  return toItemDto(result.item)
 }
