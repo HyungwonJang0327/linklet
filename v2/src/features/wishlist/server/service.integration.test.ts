@@ -4,9 +4,10 @@ import type { db as Db } from '@/server/db'
 
 import { canConnect } from '../../../../prisma/lib/tcp-probe.mts'
 
+import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type * as Service from './service'
 
-// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환(FEATURES F13). 테스트 DB 가 떠 있지 않으면 skip.
+// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환·상한(FEATURES F13~F16·F39). 테스트 DB 가 떠 있지 않으면 skip.
 
 function testDbTarget(): { host: string; port: number } {
   const url = new URL(process.env.DATABASE_URL ?? '')
@@ -76,6 +77,94 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
     it.each(['user', 'admin'] as const)('남의 것은 안 보인다 — %s', async (role) => {
       await db.wishlist.create({ data: { userId: otherId, title: '남의 것' } })
       expect(await service.listMyWishlists({ kind: 'user', userId: ownerId, role })).toEqual([])
+    })
+  })
+
+  describe('createWishlist', () => {
+    const ITEM = {
+      title: '머그컵',
+      description: null,
+      productUrl: 'https://shop.example.com/p/1',
+      imageUrl: 'https://img.example.com/1.jpg',
+      siteName: '예시 상점',
+      price: '1299.50',
+      currency: 'USD',
+    }
+    const owner = () => ({ kind: 'user', userId: ownerId, role: 'user' }) as const
+
+    it('비로그인 → UNAUTHENTICATED, 아무것도 만들지 않는다', async () => {
+      await expect(
+        service.createWishlist({ kind: 'anonymous' }, { title: '생일' }),
+      ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+      expect(await db.wishlist.count()).toBe(0)
+    })
+
+    it('첫 아이템과 함께 만들고 상세 DTO 를 돌려준다 — 그 밖의 키 없음', async () => {
+      const dto = await service.createWishlist(owner(), { title: '생일', item: ITEM })
+      const row = await db.wishlist.findFirstOrThrow({ include: { items: true } })
+      const [item] = row.items
+      expect(row.userId).toBe(ownerId)
+      expect(dto).toStrictEqual({
+        id: row.id,
+        title: '생일',
+        description: null,
+        category: null,
+        isPublic: true,
+        shareId: row.shareId,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        items: [
+          {
+            ...ITEM,
+            id: item?.id,
+            // Decimal 은 뒤의 0 을 남기지 않는다
+            price: '1299.5',
+            isReceived: false,
+            createdAt: item?.createdAt.toISOString(),
+            updatedAt: item?.updatedAt.toISOString(),
+          },
+        ],
+      })
+    })
+
+    it.each([
+      'http://127.0.0.1/a.png',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://[::1]/a.png',
+      'http://localhost/a.png',
+      'https://user:pass@img.example.com/a.png',
+      'https://img.example.com:8443/a.png',
+    ])('첫 아이템 이미지가 막힌 주소면 거부하고 만들지 않는다 — %s', async (imageUrl) => {
+      await expect(
+        service.createWishlist(owner(), { title: '생일', item: { ...ITEM, imageUrl } }),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: [{ path: 'item.imageUrl', code: 'not_allowed' }],
+      })
+      expect(await db.wishlist.count()).toBe(0)
+    })
+
+    it('이미지가 없는 첫 아이템은 통과', async () => {
+      const dto = await service.createWishlist(owner(), {
+        title: '생일',
+        item: { ...ITEM, imageUrl: null, price: null, currency: null },
+      })
+      expect(dto.items[0]).toMatchObject({ imageUrl: null, price: null, currency: null })
+    })
+
+    it(`${MAX_WISHLISTS_PER_USER}번째는 성공, 그다음은 LIMIT_REACHED(details 없음)`, async () => {
+      await db.wishlist.createMany({
+        data: Array.from({ length: MAX_WISHLISTS_PER_USER - 1 }, (_, index) => ({
+          userId: ownerId,
+          title: `${index}`,
+        })),
+      })
+      await expect(service.createWishlist(owner(), { title: '마지막' })).resolves.toBeDefined()
+      await expect(service.createWishlist(owner(), { title: '초과' })).rejects.toMatchObject({
+        code: 'LIMIT_REACHED',
+        details: undefined,
+      })
+      expect(await db.wishlist.count()).toBe(MAX_WISHLISTS_PER_USER)
     })
   })
 })
