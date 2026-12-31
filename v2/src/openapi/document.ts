@@ -10,6 +10,7 @@ import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-pr
 import {
   createItemInputSchema,
   createWishlistInputSchema,
+  deleteItemsInputSchema,
   itemDtoSchema,
   updateItemInputSchema,
   updateWishlistInputSchema,
@@ -279,6 +280,30 @@ const paths: ZodOpenApiObject['paths'] = {
               '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
             ...WISHLIST_ACCESS_ERRORS,
             LIMIT_REACHED: '위시리스트당 아이템 100개 상한(F39)',
+          },
+          { write: true },
+        ),
+      },
+    },
+  },
+  '/api/wishlists/{id}/item-deletions': {
+    post: {
+      operationId: 'removeItems',
+      summary: '아이템 일괄 삭제',
+      description:
+        '고른 아이템을 한 번에 지운다(F21). 소유자, 또는 제재하는 관리자. **전부 지우거나 하나도 지우지 않는다**(wishlist W16).',
+      tags: ['item'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      requestBody: { required: true, content: json(deleteItemsInputSchema) },
+      responses: {
+        '204': { description: '모두 삭제됨 — 본문 없음' },
+        ...errorResponses(
+          {
+            VALIDATION_FAILED: '`itemIds` 가 비었거나 100개 초과, 중복, UUID 아님',
+            ...WISHLIST_ACCESS_ERRORS,
+            CONFLICT:
+              '이 위시리스트에 없는 id 가 섞임(먼저 지워진 것 포함) — 아무것도 지우지 않았고, 어떤 id 인지는 알려주지 않는다. 새로고침 안내',
           },
           { write: true },
         ),
