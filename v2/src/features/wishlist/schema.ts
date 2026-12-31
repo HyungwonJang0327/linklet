@@ -2,6 +2,8 @@ import * as z from 'zod/mini'
 
 import { maxCodePoints, noNullChar, storedHttpUrl } from '@/shared/lib/validation'
 
+import { MAX_ITEMS_PER_WISHLIST } from './limits'
+
 // 위시리스트·아이템 요청 모양 — 클라이언트 폼과 서버(Route Handler·서비스)가 이 파일 하나를 같이 쓴다.
 // server-only 를 붙이지 않는다. 결정: decisions/wishlist.md W1~W6·W21·W22.
 
@@ -122,6 +124,21 @@ export const updateItemInputSchema = z
   )
 
 export type UpdateItemInput = z.infer<typeof updateItemInputSchema>
+
+/**
+ * 아이템 id 목록 — 1~100개, 중복 없음(W16). UUID 는 대소문자를 가리지 않으므로 소문자로 맞춘 뒤 중복을 본다.
+ */
+const itemIds = z.array(z.guid().check(z.toLowerCase())).check(
+  z.minLength(1),
+  z.maxLength(MAX_ITEMS_PER_WISHLIST),
+  z.refine((ids) => new Set(ids).size === ids.length),
+  z.meta({ description: '아이템 id(UUID) 목록, 중복 불가' }),
+)
+
+/** 아이템 일괄 삭제 — `POST /api/wishlists/{id}/item-deletions` 본문(W16) */
+export const deleteItemsInputSchema = z.object({ itemIds })
+
+export type DeleteItemsInput = z.infer<typeof deleteItemsInputSchema>
 
 /**
  * 위시리스트 생성 — `POST /api/wishlists` 본문(W5·W6). 첫 아이템은 0개 또는 1개다.

@@ -959,6 +959,124 @@
         }
       }
     },
+    "/api/wishlists/{id}/item-deletions": {
+      "post": {
+        "operationId": "removeItems",
+        "summary": "아이템 일괄 삭제",
+        "description": "고른 아이템을 한 번에 지운다(F21). 소유자, 또는 제재하는 관리자. **전부 지우거나 하나도 지우지 않는다**(wishlist W16).",
+        "tags": [
+          "item"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "description": "아이템 id(UUID) 목록, 중복 불가"
+                  }
+                },
+                "required": [
+                  "itemIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "모두 삭제됨 — 본문 없음"
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — `itemIds` 가 비었거나 100개 초과, 중복, UUID 아님",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT` — 이 위시리스트에 없는 id 가 섞임(먼저 지워진 것 포함) — 아무것도 지우지 않았고, 어떤 id 인지는 알려주지 않는다. 새로고침 안내",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/items/{id}": {
       "patch": {
         "operationId": "editItem",

@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 
 import { AppError, ERROR_CODE_TABLE } from './api-error'
 import {
+  FIELD_ERRORS_MAX,
   FIELD_PATH_MAX,
   HTTP_URL_MAX,
   httpUrl,
@@ -69,6 +70,14 @@ describe('toFieldErrors', () => {
     const [fieldError] = toFieldErrors(issues)
     expect(fieldError?.path).toHaveLength(FIELD_PATH_MAX)
     expect(fieldError?.path).toBe(longKey.slice(0, FIELD_PATH_MAX))
+  })
+
+  it(`이슈가 ${FIELD_ERRORS_MAX}개를 넘으면 앞에서부터 ${FIELD_ERRORS_MAX}개만`, () => {
+    const issues = issuesOf(z.array(z.string()), Array(FIELD_ERRORS_MAX + 50).fill(1))
+    expect(issues).toHaveLength(FIELD_ERRORS_MAX + 50)
+    const details = toFieldErrors(issues)
+    expect(details).toHaveLength(FIELD_ERRORS_MAX)
+    expect(details[0]?.path).toBe('0')
   })
 
   it('custom check 의 code 는 custom', () => {

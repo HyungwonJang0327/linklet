@@ -39,6 +39,12 @@ export type LogFields = {
   rule?: string
   /** 몇 번째 hop 에서 일어났는지 — 0 은 처음 주소, 1 이상은 리다이렉트 대상(link-preview L6) */
   hop?: number
+  /** 내부 사용자 ID(UUID 만). `host` 와 같은 줄에 넣지 않는다(위 L1) */
+  userId?: string
+  /** 내부 위시리스트 ID(UUID 만) */
+  wishlistId?: string
+  /** 개수 — 무엇의 개수인지는 event 가 정한다(decisions/wishlist.md W20) */
+  count?: number
   errorName?: string
   message?: string
   durationMs?: number
@@ -60,6 +66,9 @@ export const LOG_ALLOWED_KEYS = [
   'host',
   'rule',
   'hop',
+  'userId',
+  'wishlistId',
+  'count',
   'errorName',
   'message',
   'durationMs',
@@ -139,8 +148,14 @@ export function formatLogLine(fields: LogFields): string {
           break
         case 'status':
         case 'hop':
+        case 'count':
         case 'durationMs':
           if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
+          break
+        case 'userId':
+        case 'wishlistId':
+          // UUID 모양일 때만 — 이메일·이름을 잘못 넘겨도 남지 않는다
+          if (typeof value === 'string' && UUID_PATTERN.test(value)) out[key] = value
           break
         case 'route':
           if (typeof value === 'string') out.route = redact(stripQuery(value)).slice(0, ROUTE_MAX)
@@ -177,6 +192,8 @@ export function formatLogLine(fields: LogFields): string {
 }
 
 // ---- 내부 ----
+
+const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** DNS 이름 최대 길이 */
 const HOST_MAX = 253

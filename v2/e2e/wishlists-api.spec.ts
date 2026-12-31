@@ -48,7 +48,7 @@ test.describe('POST /api/wishlists', () => {
 test.describe('위시리스트 하나', () => {
   const TITLE = 'E2E 생성·수정·삭제'
 
-  test('만들기 201 → 조회 → 아이템 추가·받음 표시·삭제 → 수정 → 삭제 204 → 404', async ({
+  test('만들기 201 → 조회 → 아이템 추가·받음 표시·삭제·일괄 삭제 → 수정 → 삭제 204 → 404', async ({
     context,
   }) => {
     await signInAs(context, 'user')
@@ -83,6 +83,14 @@ test.describe('위시리스트 하나', () => {
     expect(received.status()).toBe(200)
     expect((await received.json()).data).toMatchObject({ title: '접시', isReceived: true })
     expect((await api.delete(itemPath)).status()).toBe(204)
+
+    // 방금 지운 아이템이 섞이면 전부 거부(W16), 남은 것만 고르면 삭제
+    const cupId = withItem.items[1].id
+    const deletions = `${path}/item-deletions`
+    const mixed = await api.post(deletions, { data: { itemIds: [cupId, withItem.items[0].id] } })
+    expect(mixed.status()).toBe(409)
+    expect((await api.post(deletions, { data: { itemIds: [cupId] } })).status()).toBe(204)
+    expect((await (await api.get(path)).json()).data.items).toEqual([])
 
     const updated = await api.patch(path, { data: { title: `${TITLE} 2`, isPublic: false } })
     expect(updated.status()).toBe(200)
