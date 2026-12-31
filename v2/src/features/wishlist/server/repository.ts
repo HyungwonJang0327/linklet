@@ -3,6 +3,8 @@ import 'server-only'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
+import type { CreateWishlistInput } from '../schema'
+
 // 위시리스트 저장소 — FEATURES F13~F17·F39, decisions/wishlist.md. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
 // - select 를 명시한다. `user` 관계는 붙이지 않는다(CLAUDE.md 함정 3). `userId` 는 서비스의 소유자 판정용이고 DTO 로 내보내지 않는다
 // - Date·Decimal 을 그대로 돌려준다. ISO 문자열·10진 문자열로 바꾸는 것은 서비스의 DTO 변환이 한다
@@ -68,4 +70,25 @@ export function findWishlistOwnership(
   id: string,
 ): Promise<{ userId: string; isPublic: boolean } | null> {
   return db.wishlist.findUnique({ where: { id }, select: { userId: true, isPublic: true } })
+}
+
+/**
+ * 위시리스트를 만든다. 이미 `max` 개면 만들지 않고 null(서비스가 `LIMIT_REACHED` 로 바꾼다).
+ * 사용자 행을 잠근 뒤 센다(W9) — 같은 사용자의 동시 생성은 줄을 서서 상한을 넘지 못하고, 다른 사용자는 기다리지 않는다.
+ * 첫 아이템(W5)은 같은 트랜잭션이라 실패하면 위시리스트도 남지 않는다.
+ */
+export function createWishlistWithinLimit(
+  userId: string,
+  { title, item }: CreateWishlistInput,
+  max: number,
+): Promise<WishlistDetailRow | null> {
+  return db.$transaction(async (tx) => {
+    // 잠금을 얻은 다음 문장에서 세야 먼저 커밋된 생성이 보인다(READ COMMITTED 는 문장마다 새 스냅숏)
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE`
+    if ((await tx.wishlist.count({ where: { userId } })) >= max) return null
+    return tx.wishlist.create({
+      data: { userId, title, ...(item !== undefined && { items: { create: item } }) },
+      select: DETAIL_SELECT,
+    })
+  })
 }

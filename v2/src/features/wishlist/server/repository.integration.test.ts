@@ -112,4 +112,73 @@ describe.skipIf(!reachable)('wishlist repository — 통합 (로컬 테스트 DB
       expect(await repository.findWishlistOwnership(MISSING_ID)).toBeNull()
     })
   })
+
+  describe('createWishlistWithinLimit', () => {
+    const FULL_ITEM = {
+      title: '머그컵',
+      description: '파란색',
+      productUrl: 'https://shop.example.com/p/1',
+      imageUrl: 'https://img.example.com/1.jpg',
+      siteName: '예시 상점',
+      price: '999999999999.99',
+      currency: 'KRW',
+    }
+
+    it('제목만으로 만들면 기본값 — 공개, 카테고리·설명 없음, 접두사 없는 공유 ID', async () => {
+      const row = await repository.createWishlistWithinLimit(ownerId, { title: '생일' }, 20)
+      expect(row).toMatchObject({
+        userId: ownerId,
+        title: '생일',
+        description: null,
+        category: null,
+        isPublic: true,
+        items: [],
+      })
+      expect(row?.shareId).toMatch(/^[\w-]{12}$/)
+    })
+
+    it('첫 아이템을 같이 만든다 — 가격은 정밀도를 잃지 않는다', async () => {
+      const row = await repository.createWishlistWithinLimit(
+        ownerId,
+        { title: '생일', item: FULL_ITEM },
+        20,
+      )
+      expect(row?.items).toHaveLength(1)
+      const saved = row?.items[0]
+      expect({ ...saved, price: saved?.price?.toString() }).toMatchObject({
+        ...FULL_ITEM,
+        isReceived: false,
+      })
+    })
+
+    it('첫 아이템 저장이 실패하면 위시리스트도 남지 않는다', async () => {
+      // Decimal(14,2) 범위를 넘는 가격 — 스키마를 거치지 않은 값으로 DB 실패를 만든다
+      const item = { ...FULL_ITEM, price: '1000000000000' }
+      await expect(
+        repository.createWishlistWithinLimit(ownerId, { title: '생일', item }, 20),
+      ).rejects.toThrow()
+      expect(await db.wishlist.count()).toBe(0)
+    })
+
+    it('상한까지 만들고 그다음은 null — 다른 사용자의 개수는 세지 않는다', async () => {
+      await repository.createWishlistWithinLimit(otherId, { title: '남의 것' }, 2)
+      const titles = []
+      for (const title of ['1', '2', '3']) {
+        titles.push((await repository.createWishlistWithinLimit(ownerId, { title }, 2))?.title)
+      }
+      expect(titles).toEqual(['1', '2', undefined])
+      expect(await db.wishlist.count({ where: { userId: ownerId } })).toBe(2)
+    })
+
+    it('동시에 요청해도 상한을 넘지 않는다', async () => {
+      const max = 3
+      const rows = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          repository.createWishlistWithinLimit(ownerId, { title: `${index}` }, max),
+        ),
+      )
+      expect(rows.filter((row) => row !== null)).toHaveLength(max)
+      expect(await db.wishlist.count({ where: { userId: ownerId } })).toBe(max)
+    })
+  })
 })
