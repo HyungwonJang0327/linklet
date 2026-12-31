@@ -7,11 +7,13 @@ import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import type { ItemDto, WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
-import type { CreateWishlistInput } from '../schema'
+import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import {
   createWishlistWithinLimit,
   findWishlistDetail,
+  findWishlistOwnership,
   listWishlistsByOwner,
+  updateWishlist,
   type WishlistDetailRow,
   type WishlistSummaryRow,
 } from './repository'
@@ -111,5 +113,17 @@ export async function createWishlist(
 export async function getMyWishlist(requester: Requester, id: string): Promise<WishlistDetailDto> {
   const row = await loadWishlist(requester, id, findWishlistDetail)
   requireOwner(requester, row)
+  return toDetailDto(row)
+}
+
+/** 보낸 필드만 바꾼다(F15·F17). 소유자만 — 관리자도 남의 것은 고치지 못한다(P3). 확인과 수정 사이에 지워졌으면 404 */
+export async function updateMyWishlist(
+  requester: Requester,
+  id: string,
+  input: UpdateWishlistInput,
+): Promise<WishlistDetailDto> {
+  requireOwner(requester, await loadWishlist(requester, id, findWishlistOwnership))
+  const row = await updateWishlist(id, input)
+  if (row === null) throw new AppError('NOT_FOUND')
   return toDetailDto(row)
 }
