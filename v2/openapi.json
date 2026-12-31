@@ -448,6 +448,306 @@
           }
         }
       }
+    },
+    "/api/wishlists/{id}": {
+      "get": {
+        "operationId": "getMyWishlist",
+        "summary": "내 위시리스트 상세",
+        "description": "위시리스트와 아이템 전부를 순서대로(F17). 소유자의 편집 화면용이라 관리자도 남의 것은 읽지 못한다. 공유 페이지는 이 API 를 쓰지 않는다.",
+        "tags": [
+          "wishlist"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "위시리스트 상세",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WishlistDetailDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMyWishlist",
+        "summary": "위시리스트 수정",
+        "description": "보낸 필드만 바꾼다(F15·F17). `description`·`category` 의 null 은 비우기. 소유자만 — 관리자도 남의 것은 고치지 못한다.",
+        "tags": [
+          "wishlist"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "1~30자(코드 포인트), 앞뒤 공백 제거"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "최대 500자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "category": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "birthday",
+                          "occasion",
+                          "someday"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isPublic": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "바뀐 위시리스트 상세",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WishlistDetailDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — 본문 형식 오류, 또는 바꿀 필드가 하나도 없음(`path` 빈 문자열)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeWishlist",
+        "summary": "위시리스트 삭제",
+        "description": "아이템까지 지운다(F17). 소유자, 또는 제재하는 관리자(authorization P3).",
+        "tags": [
+          "wishlist"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "위시리스트 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "삭제됨 — 본문 없음"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 위시리스트, 또는 남의 비공개 위시리스트(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

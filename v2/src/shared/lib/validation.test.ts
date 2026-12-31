@@ -6,6 +6,7 @@ import {
   FIELD_PATH_MAX,
   HTTP_URL_MAX,
   httpUrl,
+  isUuid,
   maxCodePoints,
   noNullChar,
   parseOrThrow,
@@ -263,5 +264,25 @@ describe('storedHttpUrl', () => {
     expect(toFieldErrors(issuesOf(storedHttpUrl, `${fits}a`))).toEqual([
       { path: '', code: 'too_big' },
     ])
+  })
+})
+
+describe('isUuid', () => {
+  it.each(['019b0000-0000-7000-8000-000000000001', '019B0000-0000-7000-8000-00000000000A'])(
+    '%s → true',
+    (value) => {
+      expect(isUuid(value)).toBe(true)
+    },
+  )
+
+  it.each([
+    '',
+    'abc',
+    '019b0000000070008000000000000001',
+    '019b0000-0000-7000-8000-00000000000g',
+    ' 019b0000-0000-7000-8000-000000000001',
+    '019b0000-0000-7000-8000-000000000001\n',
+  ])('%j → false', (value) => {
+    expect(isUuid(value)).toBe(false)
   })
 })

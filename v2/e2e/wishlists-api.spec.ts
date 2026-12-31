@@ -19,8 +19,6 @@ test.describe('GET /api/wishlists', () => {
   })
 })
 
-// 201 은 여기서 보지 않는다 — 테스트 DB 를 비우지 않아(T13) 돌릴 때마다 위시리스트가 쌓이고 20개 상한에 걸린다.
-// 삭제 API(F17)가 생기면 만들고 지우는 흐름으로 추가한다. 지금은 통합 테스트(route.integration.test.ts)가 맡는다.
 test.describe('POST /api/wishlists', () => {
   test('비로그인 — 401 UNAUTHENTICATED', async ({ request }) => {
     const response = await request.post('/api/wishlists', { data: { title: '생일' } })
@@ -44,5 +42,38 @@ test.describe('POST /api/wishlists', () => {
     expect((await response.json()).error.details).toEqual([
       { path: 'item.imageUrl', code: 'not_allowed' },
     ])
+  })
+})
+
+test.describe('위시리스트 하나', () => {
+  const TITLE = 'E2E 생성·수정·삭제'
+
+  test('만들기 201 → 조회 → 수정 → 삭제 204 → 404', async ({ context }) => {
+    await signInAs(context, 'user')
+    const api = context.request
+
+    // 앞선 실행이 중간에 실패해 남긴 것을 치운다 — 테스트 DB 는 비우지 않아(T13) 쌓이면 20개 상한에 걸린다
+    const { data: existing } = await (await api.get('/api/wishlists')).json()
+    for (const row of existing as { id: string; title: string }[]) {
+      if (row.title.startsWith(TITLE)) await api.delete(`/api/wishlists/${row.id}`)
+    }
+
+    const created = await api.post('/api/wishlists', {
+      data: { title: TITLE, item: { title: '컵', productUrl: 'https://shop.example.com/p/1' } },
+    })
+    expect(created.status()).toBe(201)
+    const path = created.headers()['location'] ?? ''
+    expect(path).toMatch(/^\/api\/wishlists\/[0-9a-f-]{36}$/)
+
+    const read = await api.get(path)
+    expect(read.status()).toBe(200)
+    expect(await read.json()).toStrictEqual(await created.json())
+
+    const updated = await api.patch(path, { data: { title: `${TITLE} 2`, isPublic: false } })
+    expect(updated.status()).toBe(200)
+    expect((await updated.json()).data).toMatchObject({ title: `${TITLE} 2`, isPublic: false })
+
+    expect((await api.delete(path)).status()).toBe(204)
+    expect((await api.get(path)).status()).toBe(404)
   })
 })

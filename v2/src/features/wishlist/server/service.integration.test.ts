@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import type { Requester } from '@/features/auth'
 import type { db as Db } from '@/server/db'
 
 import { canConnect } from '../../../../prisma/lib/tcp-probe.mts'
@@ -7,7 +8,7 @@ import { canConnect } from '../../../../prisma/lib/tcp-probe.mts'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type * as Service from './service'
 
-// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환·상한(FEATURES F13~F16·F39). 테스트 DB 가 떠 있지 않으면 skip.
+// 위시리스트 서비스 통합 테스트 — 권한 판정·DTO 변환·상한(FEATURES F13~F17·F39). 테스트 DB 가 떠 있지 않으면 skip.
 
 function testDbTarget(): { host: string; port: number } {
   const url = new URL(process.env.DATABASE_URL ?? '')
@@ -165,6 +166,103 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
         details: undefined,
       })
       expect(await db.wishlist.count()).toBe(MAX_WISHLISTS_PER_USER)
+    })
+  })
+
+  // authorization P3·P5 — 하나의 위시리스트를 다루는 동작의 권한 표
+  describe('위시리스트 하나 — 권한', () => {
+    const MISSING_ID = '019b0000-0000-7000-8000-000000000000'
+    type Who = 'anonymous' | 'owner' | 'other' | 'admin'
+    const as = (who: Who): Requester => {
+      if (who === 'anonymous') return { kind: 'anonymous' }
+      if (who === 'owner') return { kind: 'user', userId: ownerId, role: 'user' }
+      return { kind: 'user', userId: otherId, role: who === 'admin' ? 'admin' : 'user' }
+    }
+    const make = (isPublic: boolean) =>
+      db.wishlist.create({ data: { userId: ownerId, title: '생일', isPublic } })
+    /** 성공이면 'ok', AppError 면 code */
+    const outcome = (promise: Promise<unknown>) =>
+      promise.then(
+        () => 'ok',
+        (error: { code?: unknown }) => error.code,
+      )
+
+    describe('getMyWishlist', () => {
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'FORBIDDEN', 'NOT_FOUND'],
+      ])('%s — 공개 %s · 비공개 %s', async (who, whenPublic, whenPrivate) => {
+        const [open, closed] = [await make(true), await make(false)]
+        expect(await outcome(service.getMyWishlist(as(who), open.id))).toBe(whenPublic)
+        expect(await outcome(service.getMyWishlist(as(who), closed.id))).toBe(whenPrivate)
+      })
+
+      it.each([MISSING_ID, 'not-a-uuid', ''])('없는 id(%j) — NOT_FOUND', async (id) => {
+        expect(await outcome(service.getMyWishlist(as('owner'), id))).toBe('NOT_FOUND')
+        expect(await outcome(service.getMyWishlist(as('anonymous'), id))).toBe('UNAUTHENTICATED')
+      })
+    })
+
+    describe('updateMyWishlist', () => {
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'FORBIDDEN', 'NOT_FOUND'],
+      ])('%s — 공개 %s · 비공개 %s, 거부되면 그대로', async (who, whenPublic, whenPrivate) => {
+        const cases = [
+          { row: await make(true), expected: whenPublic },
+          { row: await make(false), expected: whenPrivate },
+        ]
+        for (const { row, expected } of cases) {
+          const input = { title: '바꾼 제목' }
+          expect(await outcome(service.updateMyWishlist(as(who), row.id, input))).toBe(expected)
+          const after = await db.wishlist.findUniqueOrThrow({ where: { id: row.id } })
+          expect(after.title).toBe(expected === 'ok' ? '바꾼 제목' : '생일')
+        }
+      })
+
+      it('비공개로 바꾸면 저장되고 바뀐 상세를 돌려준다', async () => {
+        const { id, shareId } = await make(true)
+        const dto = await service.updateMyWishlist(as('owner'), id, { isPublic: false })
+        expect(dto).toMatchObject({ id, title: '생일', isPublic: false, shareId })
+        expect(await db.wishlist.findUnique({ where: { id } })).toMatchObject({ isPublic: false })
+      })
+
+      it.each([MISSING_ID, 'not-a-uuid'])('없는 id(%s) — NOT_FOUND', async (id) => {
+        expect(await outcome(service.updateMyWishlist(as('owner'), id, { title: 'x' }))).toBe(
+          'NOT_FOUND',
+        )
+      })
+    })
+
+    describe('removeWishlist', () => {
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'ok', 'ok'],
+      ])('%s — 공개 %s · 비공개 %s, 거부되면 남아 있다', async (who, whenPublic, whenPrivate) => {
+        const cases = [
+          { row: await make(true), expected: whenPublic },
+          { row: await make(false), expected: whenPrivate },
+        ]
+        for (const { row, expected } of cases) {
+          expect(await outcome(service.removeWishlist(as(who), row.id))).toBe(expected)
+          const left = await db.wishlist.count({ where: { id: row.id } })
+          expect(left).toBe(expected === 'ok' ? 0 : 1)
+        }
+      })
+
+      it('이미 지운 것·없는 id — NOT_FOUND', async () => {
+        const { id } = await make(true)
+        await service.removeWishlist(as('owner'), id)
+        for (const target of [id, MISSING_ID, 'not-a-uuid']) {
+          expect(await outcome(service.removeWishlist(as('owner'), target))).toBe('NOT_FOUND')
+        }
+      })
     })
   })
 })
