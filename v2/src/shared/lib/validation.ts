@@ -34,6 +34,12 @@ export function parseOrThrow<T extends z.core.$ZodType>(schema: T, data: unknown
 export const HTTP_URL_MAX = 2048
 
 /**
+ * 형식은 맞지만 서버 정책(`checkUrlRules` — 내부망 주소 등)이 막은 URL 의 `details[].code`.
+ * 어느 규칙에 걸렸는지는 응답에 담지 않는다(decisions/link-preview.md S10)
+ */
+export const URL_NOT_ALLOWED_CODE = 'not_allowed'
+
+/**
  * 사용자가 넣는 웹 주소의 공통 규칙 — 앞뒤 공백 제거 → 길이 상한 → `http:`·`https:` URL.
  * 상품 링크(`productUrl`)·링크 미리보기 입력이 같이 쓴다. URL 규칙을 기능마다 따로 만들지 않는다(AUDIT M3 `isValidUrl` 5벌).
  * 출력은 공백만 정리한 **입력 문자열 그대로**다(정규화하지 않는다).
