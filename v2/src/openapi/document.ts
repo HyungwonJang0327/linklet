@@ -308,6 +308,18 @@ const paths: ZodOpenApiObject['paths'] = {
         ),
       },
     },
+    delete: {
+      operationId: 'removeItem',
+      summary: '아이템 삭제',
+      description: '아이템 하나를 지운다(F21). 소유자, 또는 제재하는 관리자(authorization P3).',
+      tags: ['item'],
+      ...loginRequired,
+      ...itemIdParams,
+      responses: {
+        '204': { description: '삭제됨 — 본문 없음' },
+        ...errorResponses(ITEM_ACCESS_ERRORS, { write: true }),
+      },
+    },
   },
 }
 
