@@ -13,7 +13,7 @@ import {
   WISHLIST_TEXT_MAX,
 } from './schema'
 
-// decisions/wishlist.md W1~W6 — 입력 경계값
+// decisions/wishlist.md W1~W6·W21·W22 — 입력 경계값
 
 const errorsOf = (schema: z.ZodMiniType, body: unknown) => {
   const result = z.safeParse(schema, body)
@@ -64,6 +64,10 @@ describe('createItemInputSchema', () => {
 
     it('한 자 넘으면 too_big', () => {
       expect(errors({ [field]: '🎁'.repeat(max + 1) })).toEqual([{ path: field, code: 'too_big' }])
+    })
+
+    it('NUL 문자가 있으면 거부(W21)', () => {
+      expect(errors({ [field]: 'a\u0000b' })).toEqual([{ path: field, code: 'custom' }])
     })
 
     it('앞뒤 공백은 지운 뒤 센다', () => {
@@ -228,6 +232,8 @@ describe('updateWishlistInputSchema', () => {
   it.each([
     ['빈 제목', { title: ' ' }, { path: 'title', code: 'too_small' }],
     ['31자 제목', { title: '가'.repeat(31) }, { path: 'title', code: 'too_big' }],
+    ['NUL 문자 제목', { title: 'a\u0000b' }, { path: 'title', code: 'custom' }],
+    ['NUL 문자 설명', { description: '\u0000' }, { path: 'description', code: 'custom' }],
     ['제목 null', { title: null }, { path: 'title', code: 'invalid_type' }],
     ['없는 카테고리', { category: 'GENERAL' }, { path: 'category', code: 'invalid_value' }],
     ['대문자 카테고리', { category: 'BIRTHDAY' }, { path: 'category', code: 'invalid_value' }],

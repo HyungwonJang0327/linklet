@@ -1,9 +1,9 @@
 import * as z from 'zod/mini'
 
-import { maxCodePoints, storedHttpUrl } from '@/shared/lib/validation'
+import { maxCodePoints, noNullChar, storedHttpUrl } from '@/shared/lib/validation'
 
 // 위시리스트·아이템 요청 모양 — 클라이언트 폼과 서버(Route Handler·서비스)가 이 파일 하나를 같이 쓴다.
-// server-only 를 붙이지 않는다. 결정: decisions/wishlist.md W1~W6.
+// server-only 를 붙이지 않는다. 결정: decisions/wishlist.md W1~W6·W21·W22.
 
 /** 위시리스트 텍스트 길이 상한(코드 포인트, W1·W3) */
 export const WISHLIST_TEXT_MAX = {
@@ -19,13 +19,14 @@ export const ITEM_TEXT_MAX = {
 } as const
 
 /** 필수 텍스트 — 앞뒤 공백을 지운 뒤 1자 이상 */
-const requiredText = (max: number) => z.string().check(z.trim(), z.minLength(1), maxCodePoints(max))
+const requiredText = (max: number) =>
+  z.string().check(z.trim(), z.minLength(1), maxCodePoints(max), noNullChar)
 
 /** 비울 수 있는 텍스트 — 앞뒤 공백을 지우고, 빈 문자열은 `null` 로 저장한다 */
 const nullableText = (max: number) =>
   z.nullable(
     z.pipe(
-      z.string().check(z.trim(), maxCodePoints(max)),
+      z.string().check(z.trim(), maxCodePoints(max), noNullChar),
       z.transform((text: string) => (text === '' ? null : text)),
     ),
   )
@@ -72,7 +73,7 @@ export type CreateWishlistInput = z.infer<typeof createWishlistInputSchema>
 /** 계기 카테고리(decisions/category.md) — Prisma enum `WishlistCategory` 와 같은 목록인지 테스트가 확인한다 */
 export const WISHLIST_CATEGORIES = ['birthday', 'occasion', 'someday'] as const
 
-/** 위시리스트 수정 — `PATCH /api/wishlists/{id}` 본문. 보낸 필드만 바꾸고, `null` 은 비우기다 */
+/** 위시리스트 수정 — `PATCH /api/wishlists/{id}` 본문. 보낸 필드만 바꾸고, `null` 은 비우기다. */
 export const updateWishlistInputSchema = z.object({
   title: z.optional(requiredText(WISHLIST_TEXT_MAX.title)),
   description: z.optional(nullableText(WISHLIST_TEXT_MAX.description)),

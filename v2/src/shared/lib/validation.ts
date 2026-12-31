@@ -64,6 +64,12 @@ export function maxCodePoints(max: number) {
 }
 
 /**
+ * NUL 문자(U+0000)가 있으면 거부한다(code `custom`, decisions/wishlist.md W21). Postgres `text` 가 저장하지 못해
+ * 검사하지 않으면 DB 에러(500)가 된다. DB 에 저장하는 텍스트 입력에 건다 — 링크는 `new URL()` 이 `%00` 으로 바꿔 필요 없다.
+ */
+export const noNullChar = z.refine<string>((text) => !text.includes('\u0000'))
+
+/**
  * 저장하는 링크 — `httpUrl` 검사 뒤 표준 형태(`new URL(x).href`, 퍼센트 인코딩·퓨니코드)로 바꾼다(decisions/wishlist.md W4).
  * 인코딩으로 길어질 수 있어 바꾼 뒤의 길이도 다시 본다. `httpUrl` 이 실패하면 변환은 실행되지 않는다.
  */

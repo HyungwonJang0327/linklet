@@ -7,6 +7,7 @@ import {
   HTTP_URL_MAX,
   httpUrl,
   maxCodePoints,
+  noNullChar,
   parseOrThrow,
   storedHttpUrl,
   toFieldErrors,
@@ -210,7 +211,25 @@ describe('maxCodePoints', () => {
   })
 })
 
+describe('noNullChar', () => {
+  const schema = z.string().check(noNullChar)
+
+  it.each(['\u0000', 'a\u0000b', '끝\u0000'])('%j → custom', (value) => {
+    expect(toFieldErrors(issuesOf(schema, value))).toEqual([{ path: '', code: 'custom' }])
+  })
+
+  it.each(['', '줄\n바꿈\t탭', '글자 \\u0000 표기'])('%j 통과', (value) => {
+    expect(z.parse(schema, value)).toBe(value)
+  })
+})
+
 describe('storedHttpUrl', () => {
+  it('NUL 문자는 %00 으로 바뀌어 남지 않는다', () => {
+    expect(z.parse(storedHttpUrl, 'https://shop.example.com/a\u0000b')).toBe(
+      'https://shop.example.com/a%00b',
+    )
+  })
+
   it.each([
     ['경로 없는 주소', 'https://shop.example.com', 'https://shop.example.com/'],
     ['대문자 스킴·호스트', 'HTTPS://Shop.Example.com/P', 'https://shop.example.com/P'],
