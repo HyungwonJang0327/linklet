@@ -9,6 +9,9 @@ import { AppError, type FieldError } from './api-error'
 /** details[].path 최대 길이 — 깊은 중첩·악의적 키로 응답이 부풀지 않게 자른다 (security-reviewer low 3) */
 export const FIELD_PATH_MAX = 100
 
+/** details 최대 개수 — 배열 입력의 원소마다 이슈가 생겨 응답이 요청보다 커지지 않게 앞에서부터 자른다 */
+export const FIELD_ERRORS_MAX = 100
+
 /**
  * zod/mini issue → `{ path, code }[]`.
  * - path: `['items', 0, 'productUrl']` → `'items.0.productUrl'`, 루트 이슈는 `''`
@@ -17,7 +20,7 @@ export const FIELD_PATH_MAX = 100
  * - `invalid_union` 안의 하위 issue 는 펼치지 않는다 (최상위 이슈만)
  */
 export function toFieldErrors(issues: readonly z.core.$ZodIssue[]): FieldError[] {
-  return issues.map((issue) => ({
+  return issues.slice(0, FIELD_ERRORS_MAX).map((issue) => ({
     path: issue.path.map(String).join('.').slice(0, FIELD_PATH_MAX),
     code: issue.code,
   }))
