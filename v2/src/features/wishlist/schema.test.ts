@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest'
+import * as z from 'zod/mini'
+
+import { HTTP_URL_MAX, toFieldErrors } from '@/shared/lib/validation'
+
+import { createItemInputSchema, ITEM_TEXT_MAX } from './schema'
+
+// decisions/wishlist.md W1~W6 — 입력 경계값
+
+const errorsOf = (schema: z.ZodMiniType, body: unknown) => {
+  const result = z.safeParse(schema, body)
+  if (result.success) throw new Error('expected failure')
+  return toFieldErrors(result.error.issues)
+}
+
+const ITEM = { title: '머그컵', productUrl: 'https://shop.example.com/p/1' }
+
+describe('createItemInputSchema', () => {
+  const parse = (over: object) => z.parse(createItemInputSchema, { ...ITEM, ...over })
+  const errors = (over: object) => errorsOf(createItemInputSchema, { ...ITEM, ...over })
+
+  it('제목·링크만 있으면 나머지는 null 로 채운다', () => {
+    expect(parse({})).toEqual({
+      title: '머그컵',
+      description: null,
+      productUrl: 'https://shop.example.com/p/1',
+      imageUrl: null,
+      siteName: null,
+      price: null,
+      currency: null,
+    })
+  })
+
+  it('모든 필드를 받고, 모르는 키(소유자·위치 등)는 버린다', () => {
+    const full = {
+      title: '머그컵',
+      description: '파란색',
+      productUrl: 'https://shop.example.com/p/1',
+      imageUrl: 'https://img.example.com/1.jpg',
+      siteName: '예시 상점',
+      price: '1299.50',
+      currency: 'USD',
+    }
+    expect(
+      z.parse(createItemInputSchema, { ...full, wishlistId: 'x', position: -5, isReceived: true }),
+    ).toEqual(full)
+  })
+
+  describe.each(['title', 'description', 'siteName'] as const)('%s 길이', (field) => {
+    const max = ITEM_TEXT_MAX[field]
+
+    it('상한까지 통과 — 이모지도 1자', () => {
+      expect(parse({ [field]: '가'.repeat(max) })[field]).toBe('가'.repeat(max))
+      expect(parse({ [field]: '🎁'.repeat(max) })[field]).toBe('🎁'.repeat(max))
+    })
+
+    it('한 자 넘으면 too_big', () => {
+      expect(errors({ [field]: '🎁'.repeat(max + 1) })).toEqual([{ path: field, code: 'too_big' }])
+    })
+
+    it('앞뒤 공백은 지운 뒤 센다', () => {
+      expect(parse({ [field]: `  ${'가'.repeat(max)}\n` })[field]).toBe('가'.repeat(max))
+    })
+  })
+
+  it.each(['', '   '])('빈 제목(%j)은 too_small', (title) => {
+    expect(errors({ title })).toEqual([{ path: 'title', code: 'too_small' }])
+  })
+
+  it.each(['description', 'siteName'] as const)('%s 의 빈 문자열·공백·null 은 null', (field) => {
+    for (const value of ['', '  \n', null]) expect(parse({ [field]: value })[field]).toBeNull()
+  })
+
+  it('필수 필드가 없으면 필드마다 invalid_type', () => {
+    expect(errorsOf(createItemInputSchema, {})).toEqual([
+      { path: 'title', code: 'invalid_type' },
+      { path: 'productUrl', code: 'invalid_type' },
+    ])
+  })
+
+  describe.each(['productUrl', 'imageUrl'] as const)('%s', (field) => {
+    it('표준 형태로 바꾼다', () => {
+      expect(parse({ [field]: ' HTTPS://Shop.Example.com/상 ' })[field]).toBe(
+        'https://shop.example.com/%EC%83%81',
+      )
+    })
+
+    it.each(['javascript:alert(1)', 'data:text/html,x', 'ftp://shop.example.com/a', ''])(
+      '%j 거부',
+      (value) => {
+        expect(errors({ [field]: value })).toEqual([{ path: field, code: 'invalid_format' }])
+      },
+    )
+
+    it('바꾼 뒤 길이가 상한을 넘으면 too_big', () => {
+      const value = `https://shop.example.com/${'가'.repeat(HTTP_URL_MAX / 8)}`
+      expect(value.length).toBeLessThan(HTTP_URL_MAX)
+      expect(errors({ [field]: value })).toEqual([{ path: field, code: 'too_big' }])
+    })
+  })
+
+  it('productUrl 은 null 을 받지 않는다', () => {
+    expect(errors({ productUrl: null })).toEqual([{ path: 'productUrl', code: 'invalid_type' }])
+  })
+
+  it.each(['0', '59000', '1299.5', '1299.50', '999999999999.99'])('가격 %s 통과', (price) => {
+    expect(parse({ price, currency: 'KRW' })).toMatchObject({ price, currency: 'KRW' })
+  })
+
+  it.each([
+    ['음수', '-1'],
+    ['정수부 13자리', '1000000000000'],
+    ['소수 3자리', '1.234'],
+    ['천 단위 쉼표', '59,000'],
+    ['지수 표기', '1e5'],
+    ['소수점만', '1.'],
+    ['정수부 없음', '.5'],
+    ['통화 기호', '₩59000'],
+    ['끝 줄바꿈', '59000\n'],
+    ['전각 숫자', '１２'],
+    ['빈 문자열', ''],
+  ])('가격 %s → invalid_format', (_name, price) => {
+    expect(errors({ price })).toEqual([{ path: 'price', code: 'invalid_format' }])
+  })
+
+  it('가격은 숫자 타입으로 받지 않는다(Decimal 정밀도)', () => {
+    expect(errors({ price: 59000 })).toEqual([{ path: 'price', code: 'invalid_type' }])
+  })
+
+  it.each(['krw', 'KR', 'KRWW', '원', ''])('통화 %j → invalid_format', (currency) => {
+    expect(errors({ price: '1', currency })).toEqual([{ path: 'currency', code: 'invalid_format' }])
+  })
+
+  it('가격만 있고 통화를 몰라도 통과', () => {
+    expect(parse({ price: '59000' })).toMatchObject({ price: '59000', currency: null })
+  })
+
+  it.each([{ currency: 'KRW' }, { price: null, currency: 'KRW' }])(
+    '가격 없이 통화만 있으면 거부 — %j',
+    (over) => {
+      expect(errors(over)).toEqual([{ path: 'currency', code: 'custom' }])
+    },
+  )
+})
