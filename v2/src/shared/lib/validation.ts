@@ -42,3 +42,41 @@ export const HTTP_URL_MAX = 2048
 export const httpUrl = z
   .string()
   .check(z.trim(), z.maxLength(HTTP_URL_MAX), z.url({ protocol: /^https?$/ }))
+
+/**
+ * 문자열 길이 상한 — **코드 포인트** 기준(이모지 1자, decisions/wishlist.md W2). 링크 미리보기가 자르는 단위(P13)와 같다.
+ * Zod `maxLength` 는 UTF-16 길이라 이모지를 2로 센다. 실패 code 는 `maxLength` 와 같은 `too_big` 이라 화면이 구분할 필요가 없다.
+ */
+export function maxCodePoints(max: number) {
+  return z.check<string>((payload) => {
+    const text = payload.value
+    // 코드 포인트 수는 UTF-16 길이의 절반 이상·그 길이 이하 — 이 범위 밖이면 세지 않고 정해진다(긴 입력을 펼치지 않는다)
+    if (text.length <= max) return
+    if (text.length <= max * 2 && [...text].length <= max) return
+    payload.issues.push({
+      code: 'too_big',
+      origin: 'string',
+      maximum: max,
+      inclusive: true,
+      input: text,
+    })
+  })
+}
+
+/**
+ * NUL 문자(U+0000)가 있으면 거부한다(code `custom`, decisions/wishlist.md W21). Postgres `text` 가 저장하지 못해
+ * 검사하지 않으면 DB 에러(500)가 된다. DB 에 저장하는 텍스트 입력에 건다 — 링크는 `new URL()` 이 `%00` 으로 바꿔 필요 없다.
+ */
+export const noNullChar = z.refine<string>((text) => !text.includes('\u0000'))
+
+/**
+ * 저장하는 링크 — `httpUrl` 검사 뒤 표준 형태(`new URL(x).href`, 퍼센트 인코딩·퓨니코드)로 바꾼다(decisions/wishlist.md W4).
+ * 인코딩으로 길어질 수 있어 바꾼 뒤의 길이도 다시 본다. `httpUrl` 이 실패하면 변환은 실행되지 않는다.
+ */
+export const storedHttpUrl = z.pipe(
+  httpUrl,
+  z.pipe(
+    z.transform((value: string) => new URL(value).href),
+    z.string().check(z.maxLength(HTTP_URL_MAX)),
+  ),
+)

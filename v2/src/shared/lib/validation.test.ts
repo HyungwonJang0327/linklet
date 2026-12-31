@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { AppError, ERROR_CODE_TABLE } from './api-error'
-import { FIELD_PATH_MAX, HTTP_URL_MAX, httpUrl, parseOrThrow, toFieldErrors } from './validation'
+import {
+  FIELD_PATH_MAX,
+  HTTP_URL_MAX,
+  httpUrl,
+  maxCodePoints,
+  noNullChar,
+  parseOrThrow,
+  storedHttpUrl,
+  toFieldErrors,
+} from './validation'
 
 // decisions/api-response.md V2 — 검증 실패는 400 VALIDATION_FAILED + details[{ path, code }]
 
@@ -171,5 +180,88 @@ describe('httpUrl', () => {
 
   it('내부망 주소도 형식은 통과한다 — 차단은 safe-fetch 가 한다', () => {
     expect(z.parse(httpUrl, 'http://127.0.0.1/admin')).toBe('http://127.0.0.1/admin')
+  })
+})
+
+describe('maxCodePoints', () => {
+  const schema = z.string().check(maxCodePoints(3))
+
+  it.each([
+    ['빈 문자열', ''],
+    ['한글 3자', '가나다'],
+    ['이모지 3개(UTF-16 6)', '🎁🎂🎄'],
+    ['섞어서 3자', 'a🎁가'],
+  ])('%s 통과', (_name, value) => {
+    expect(z.parse(schema, value)).toBe(value)
+  })
+
+  it.each([
+    ['한글 4자', '가나다라'],
+    ['이모지 4개', '🎁🎂🎄🎈'],
+    ['섞어서 4자', 'a🎁가b'],
+    ['상한의 두 배를 넘는 길이', 'a'.repeat(7)],
+  ])('%s → too_big', (_name, value) => {
+    expect(toFieldErrors(issuesOf(schema, value))).toEqual([{ path: '', code: 'too_big' }])
+  })
+
+  it('합성 이모지는 이루는 코드 포인트 수대로 센다', () => {
+    // 👩‍👧 = 👩 + ZWJ + 👧
+    expect(z.parse(schema, '👩‍👧')).toBe('👩‍👧')
+    expect(toFieldErrors(issuesOf(schema, '👩‍👧!'))).toEqual([{ path: '', code: 'too_big' }])
+  })
+})
+
+describe('noNullChar', () => {
+  const schema = z.string().check(noNullChar)
+
+  it.each(['\u0000', 'a\u0000b', '끝\u0000'])('%j → custom', (value) => {
+    expect(toFieldErrors(issuesOf(schema, value))).toEqual([{ path: '', code: 'custom' }])
+  })
+
+  it.each(['', '줄\n바꿈\t탭', '글자 \\u0000 표기'])('%j 통과', (value) => {
+    expect(z.parse(schema, value)).toBe(value)
+  })
+})
+
+describe('storedHttpUrl', () => {
+  it('NUL 문자는 %00 으로 바뀌어 남지 않는다', () => {
+    expect(z.parse(storedHttpUrl, 'https://shop.example.com/a\u0000b')).toBe(
+      'https://shop.example.com/a%00b',
+    )
+  })
+
+  it.each([
+    ['경로 없는 주소', 'https://shop.example.com', 'https://shop.example.com/'],
+    ['대문자 스킴·호스트', 'HTTPS://Shop.Example.com/P', 'https://shop.example.com/P'],
+    ['기본 포트', 'https://shop.example.com:443/p', 'https://shop.example.com/p'],
+    ['한글 경로', 'https://shop.example.com/상', 'https://shop.example.com/%EC%83%81'],
+    ['한글 호스트', 'https://한글.example.com/', 'https://xn--bj0bj06e.example.com/'],
+    ['앞뒤 공백', '  https://shop.example.com/p \n', 'https://shop.example.com/p'],
+    ['쿼리·해시', 'https://shop.example.com/p?a=1#b', 'https://shop.example.com/p?a=1#b'],
+  ])('%s → 표준 형태', (_name, value, expected) => {
+    expect(z.parse(storedHttpUrl, value)).toBe(expected)
+    // 표준 형태를 다시 넣어도 그대로다
+    expect(z.parse(storedHttpUrl, expected)).toBe(expected)
+  })
+
+  it.each([
+    ['http(s) 가 아님', 'ftp://shop.example.com', 'invalid_format'],
+    ['URL 이 아님', '이 상품 사 줘', 'invalid_format'],
+    ['빈 문자열', '', 'invalid_format'],
+    ['문자열이 아님', 1, 'invalid_type'],
+  ])('%s → 변환하지 않고 실패', (_name, value, code) => {
+    expect(toFieldErrors(issuesOf(storedHttpUrl, value))).toEqual([{ path: '', code }])
+  })
+
+  it('길이는 바꾼 뒤에도 본다 — 한글 1자는 9자(%XX 3개)가 된다', () => {
+    const base = 'https://shop.example.com/'
+    const room = HTTP_URL_MAX - base.length
+    const fits = `${base}${'가'.repeat(Math.floor(room / 9))}${'a'.repeat(room % 9)}`
+    expect(z.parse(storedHttpUrl, fits)).toHaveLength(HTTP_URL_MAX)
+
+    expect(`${fits}a`.length).toBeLessThan(HTTP_URL_MAX)
+    expect(toFieldErrors(issuesOf(storedHttpUrl, `${fits}a`))).toEqual([
+      { path: '', code: 'too_big' },
+    ])
   })
 })
