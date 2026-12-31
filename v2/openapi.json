@@ -958,6 +958,193 @@
           }
         }
       }
+    },
+    "/api/items/{id}": {
+      "patch": {
+        "operationId": "editItem",
+        "summary": "아이템 수정 · 받음 표시",
+        "description": "보낸 필드만 바꾼다(F21). null 은 비우기. 소유자만 — 관리자도 남의 것은 고치지 못한다.\n\n`price: null` 이면 통화도 같이 비운다. 가격이 없는 아이템에 `currency` 만 보내면 400(wishlist W23).",
+        "tags": [
+          "item"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "아이템 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+            },
+            "required": true,
+            "description": "아이템 id(UUID). 형식이 틀려도 404 다(wishlist W19)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "1~200자(코드 포인트), 앞뒤 공백 제거"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "최대 1000자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "productUrl": {
+                    "description": "http(s) 만, 최대 2048 자(표준 형태로 바꾼 뒤에도). 표준 형태로 저장",
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "imageUrl": {
+                    "anyOf": [
+                      {
+                        "description": "http(s) 만, 최대 2048 자(표준 형태로 바꾼 뒤에도). 표준 형태로 저장",
+                        "type": "string",
+                        "maxLength": 2048,
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "siteName": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "최대 100자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "price": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(?:\\.\\d{1,2})?$",
+                        "description": "천 단위 구분자가 없는 10진 문자열",
+                        "examples": [
+                          "59000",
+                          "1299.50"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "currency": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$",
+                        "description": "ISO 4217 — 가격이 없으면 보낼 수 없다"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isReceived": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "바뀐 아이템",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ItemDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — 본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 차단된 이미지 주소(`imageUrl` · `not_allowed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 남의 공개 위시리스트의 아이템 · 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND` — 없는 아이템, 또는 남의 비공개 위시리스트의 아이템(구분하지 않는다)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
