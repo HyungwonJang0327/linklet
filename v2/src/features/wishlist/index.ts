@@ -8,6 +8,7 @@ export {
   type WishlistSummaryDto,
   wishlistSummaryDtoSchema,
 } from './dto'
+export { MAX_ITEMS_PER_WISHLIST, MAX_WISHLISTS_PER_USER } from './limits'
 export {
   createItemInputSchema,
   type CreateItemInput,
