@@ -351,6 +351,11 @@ describe.skipIf(!reachable)('item repository — 통합 (로컬 테스트 DB, �
     it('동시에 추가해도 새 아이템이 맨 앞이거나, 순서 변경이 거부된다', async () => {
       for (let round = 0; round < 5; round++) {
         const { id, itemIds } = await createWithItems(3)
+        // 앞쪽 아이템을 지운 뒤처럼 자리가 0보다 크면, 잠그지 않을 때 새 아이템(9)이 다시 매긴 0~2 뒤로 밀린다
+        await db.wishlistItem.updateMany({
+          where: { wishlistId: id },
+          data: { position: { increment: 10 } },
+        })
         const reversed = [...itemIds].reverse()
         const [reordered, added] = await Promise.all([
           repository.reorderItems(id, reversed),
