@@ -6,7 +6,12 @@ import { AppError } from '@/shared/lib/api-error'
 
 import type { ItemDto } from '../dto'
 import { MAX_ITEMS_PER_WISHLIST } from '../limits'
-import type { CreateItemInput, DeleteItemsInput, UpdateItemInput } from '../schema'
+import type {
+  CreateItemInput,
+  DeleteItemsInput,
+  ReorderItemsInput,
+  UpdateItemInput,
+} from '../schema'
 import { toItemDto } from './dto-mapper'
 import { assertImageUrlAllowed, loadExisting } from './guards'
 import {
@@ -14,6 +19,7 @@ import {
   deleteItem,
   deleteItems,
   findItemOwnership,
+  reorderItems,
   updateItem,
 } from './item-repository'
 import { findWishlistOwnership } from './repository'
@@ -90,4 +96,18 @@ export async function removeItems(
     count: result.mismatchCount,
   })
   throw new AppError('CONFLICT')
+}
+
+/**
+ * 아이템 순서를 바꾼다(F22). 소유자만 — 관리자도 남의 것은 바꾸지 못한다(P3).
+ * `itemIds` 가 지금 아이템 전체와 다르면 이유를 구분하지 않고 409(W17). 일괄 삭제와 달리 경고 로그는 남기지 않는다(W20)
+ */
+export async function changeItemOrder(
+  requester: Requester,
+  wishlistId: string,
+  input: ReorderItemsInput,
+): Promise<void> {
+  requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
+  const result = await reorderItems(wishlistId, input.itemIds)
+  if (!result.ok) throw new AppError(result.reason === 'mismatch' ? 'CONFLICT' : 'NOT_FOUND')
 }
