@@ -4,9 +4,11 @@ import * as z from 'zod/mini'
 import { WishlistCategory } from '@/generated/prisma/enums'
 import { HTTP_URL_MAX, toFieldErrors } from '@/shared/lib/validation'
 
+import { MAX_ITEMS_PER_WISHLIST } from './limits'
 import {
   createItemInputSchema,
   createWishlistInputSchema,
+  deleteItemsInputSchema,
   ITEM_TEXT_MAX,
   updateItemInputSchema,
   updateWishlistInputSchema,
@@ -302,5 +304,37 @@ describe('updateItemInputSchema', () => {
     ['문자열 받음 표시', { isReceived: 'true' }, { path: 'isReceived', code: 'invalid_type' }],
   ])('%s 거부', (_name, body, expected) => {
     expect(errors(body)).toEqual([expected])
+  })
+})
+
+describe('deleteItemsInputSchema', () => {
+  const uuid = (n: number) => `019b0000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => uuid(index))
+
+  it.each([1, MAX_ITEMS_PER_WISHLIST])('%d개 통과', (count) => {
+    const body = { itemIds: ids(count) }
+    expect(z.parse(deleteItemsInputSchema, body)).toEqual(body)
+  })
+
+  it('소문자로 맞춘다', () => {
+    expect(z.parse(deleteItemsInputSchema, { itemIds: [uuid(10).toUpperCase()] })).toEqual({
+      itemIds: [uuid(10)],
+    })
+  })
+
+  it.each([
+    ['빈 배열', [], { path: 'itemIds', code: 'too_small' }],
+    ['상한 초과', ids(MAX_ITEMS_PER_WISHLIST + 1), { path: 'itemIds', code: 'too_big' }],
+    ['중복', [uuid(1), uuid(1)], { path: 'itemIds', code: 'custom' }],
+    [
+      '대소문자만 다른 중복',
+      [uuid(10), uuid(10).toUpperCase()],
+      { path: 'itemIds', code: 'custom' },
+    ],
+    ['UUID 아님', [uuid(1), 'x'], { path: 'itemIds.1', code: 'invalid_format' }],
+    ['배열 아님', uuid(1), { path: 'itemIds', code: 'invalid_type' }],
+    ['없음', undefined, { path: 'itemIds', code: 'invalid_type' }],
+  ])('%s 거부', (_name, itemIds, expected) => {
+    expect(errorsOf(deleteItemsInputSchema, { itemIds })).toEqual([expected])
   })
 })
