@@ -413,5 +413,33 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
         expect(await outcome(service.editItem(as('owner'), id, { title: 'x' }))).toBe('NOT_FOUND')
       })
     })
+
+    describe('removeItem', () => {
+      it.each<[Who, string, string]>([
+        ['anonymous', 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+        ['owner', 'ok', 'ok'],
+        ['other', 'FORBIDDEN', 'NOT_FOUND'],
+        ['admin', 'ok', 'ok'],
+      ])('%s — 공개 %s · 비공개 %s, 거부되면 남아 있다', async (who, whenPublic, whenPrivate) => {
+        const cases = [
+          { item: await makeItem(true), expected: whenPublic },
+          { item: await makeItem(false), expected: whenPrivate },
+        ]
+        for (const { item, expected } of cases) {
+          expect(await outcome(service.removeItem(as(who), item.id))).toBe(expected)
+          const left = await db.wishlistItem.count({ where: { id: item.id } })
+          expect(left).toBe(expected === 'ok' ? 0 : 1)
+        }
+        expect(await db.wishlist.count()).toBe(2)
+      })
+
+      it('이미 지운 것·없는 id — NOT_FOUND', async () => {
+        const { id } = await makeItem(true)
+        await service.removeItem(as('owner'), id)
+        for (const target of [id, MISSING_ID, 'not-a-uuid']) {
+          expect(await outcome(service.removeItem(as('owner'), target))).toBe('NOT_FOUND')
+        }
+      })
+    })
   })
 })

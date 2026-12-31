@@ -16,6 +16,7 @@ import type {
 import {
   createItemWithinLimit,
   createWishlistWithinLimit,
+  deleteItem,
   deleteWishlist,
   findItemOwnership,
   findWishlistDetail,
@@ -179,4 +180,11 @@ export async function editItem(
   if (result.reason === 'not_found') throw new AppError('NOT_FOUND')
   // 스키마의 같은 규칙(W3)과 같은 details — 화면이 한 가지로 처리한다
   throw new AppError('VALIDATION_FAILED', [{ path: 'currency', code: 'custom' }])
+}
+
+/** 아이템 하나를 지운다(F21). 위시리스트 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
+export async function removeItem(requester: Requester, id: string): Promise<void> {
+  const ownership = await loadExisting(requester, id, findItemOwnership)
+  requireOwnerOrAdmin(requester, ownership)
+  if (!(await deleteItem(id, ownership.wishlistId))) throw new AppError('NOT_FOUND')
 }

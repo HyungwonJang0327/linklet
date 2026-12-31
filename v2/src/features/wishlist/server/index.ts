@@ -8,6 +8,7 @@ export {
   editItem,
   getMyWishlist,
   listMyWishlists,
+  removeItem,
   removeWishlist,
   updateMyWishlist,
 } from './service'
