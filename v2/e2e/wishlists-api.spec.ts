@@ -48,7 +48,7 @@ test.describe('POST /api/wishlists', () => {
 test.describe('위시리스트 하나', () => {
   const TITLE = 'E2E 생성·수정·삭제'
 
-  test('만들기 201 → 조회 → 아이템 추가·받음 표시·삭제·일괄 삭제 → 수정 → 삭제 204 → 404', async ({
+  test('만들기 201 → 조회 → 아이템 추가·순서 변경·받음 표시·삭제·일괄 삭제 → 수정 → 삭제 204 → 404', async ({
     context,
   }) => {
     await signInAs(context, 'user')
@@ -77,6 +77,12 @@ test.describe('위시리스트 하나', () => {
     expect(added.status()).toBe(201)
     const { data: withItem } = await (await api.get(path)).json()
     expect(withItem.items.map((item: { title: string }) => item.title)).toEqual(['접시', '컵'])
+
+    const reversed = withItem.items.map((item: { id: string }) => item.id).reverse()
+    const reordered = await api.put(`${path}/items/order`, { data: { itemIds: reversed } })
+    expect(reordered.status()).toBe(204)
+    const { data: afterReorder } = await (await api.get(path)).json()
+    expect(afterReorder.items.map((item: { id: string }) => item.id)).toEqual(reversed)
 
     const itemPath = added.headers()['location'] ?? ''
     const received = await api.patch(itemPath, { data: { isReceived: true } })
