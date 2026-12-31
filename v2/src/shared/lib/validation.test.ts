@@ -8,6 +8,7 @@ import {
   httpUrl,
   maxCodePoints,
   parseOrThrow,
+  storedHttpUrl,
   toFieldErrors,
 } from './validation'
 
@@ -206,5 +207,42 @@ describe('maxCodePoints', () => {
     // 👩‍👧 = 👩 + ZWJ + 👧
     expect(z.parse(schema, '👩‍👧')).toBe('👩‍👧')
     expect(toFieldErrors(issuesOf(schema, '👩‍👧!'))).toEqual([{ path: '', code: 'too_big' }])
+  })
+})
+
+describe('storedHttpUrl', () => {
+  it.each([
+    ['경로 없는 주소', 'https://shop.example.com', 'https://shop.example.com/'],
+    ['대문자 스킴·호스트', 'HTTPS://Shop.Example.com/P', 'https://shop.example.com/P'],
+    ['기본 포트', 'https://shop.example.com:443/p', 'https://shop.example.com/p'],
+    ['한글 경로', 'https://shop.example.com/상', 'https://shop.example.com/%EC%83%81'],
+    ['한글 호스트', 'https://한글.example.com/', 'https://xn--bj0bj06e.example.com/'],
+    ['앞뒤 공백', '  https://shop.example.com/p \n', 'https://shop.example.com/p'],
+    ['쿼리·해시', 'https://shop.example.com/p?a=1#b', 'https://shop.example.com/p?a=1#b'],
+  ])('%s → 표준 형태', (_name, value, expected) => {
+    expect(z.parse(storedHttpUrl, value)).toBe(expected)
+    // 표준 형태를 다시 넣어도 그대로다
+    expect(z.parse(storedHttpUrl, expected)).toBe(expected)
+  })
+
+  it.each([
+    ['http(s) 가 아님', 'ftp://shop.example.com', 'invalid_format'],
+    ['URL 이 아님', '이 상품 사 줘', 'invalid_format'],
+    ['빈 문자열', '', 'invalid_format'],
+    ['문자열이 아님', 1, 'invalid_type'],
+  ])('%s → 변환하지 않고 실패', (_name, value, code) => {
+    expect(toFieldErrors(issuesOf(storedHttpUrl, value))).toEqual([{ path: '', code }])
+  })
+
+  it('길이는 바꾼 뒤에도 본다 — 한글 1자는 9자(%XX 3개)가 된다', () => {
+    const base = 'https://shop.example.com/'
+    const room = HTTP_URL_MAX - base.length
+    const fits = `${base}${'가'.repeat(Math.floor(room / 9))}${'a'.repeat(room % 9)}`
+    expect(z.parse(storedHttpUrl, fits)).toHaveLength(HTTP_URL_MAX)
+
+    expect(`${fits}a`.length).toBeLessThan(HTTP_URL_MAX)
+    expect(toFieldErrors(issuesOf(storedHttpUrl, `${fits}a`))).toEqual([
+      { path: '', code: 'too_big' },
+    ])
   })
 })

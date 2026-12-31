@@ -62,3 +62,15 @@ export function maxCodePoints(max: number) {
     })
   })
 }
+
+/**
+ * 저장하는 링크 — `httpUrl` 검사 뒤 표준 형태(`new URL(x).href`, 퍼센트 인코딩·퓨니코드)로 바꾼다(decisions/wishlist.md W4).
+ * 인코딩으로 길어질 수 있어 바꾼 뒤의 길이도 다시 본다. `httpUrl` 이 실패하면 변환은 실행되지 않는다.
+ */
+export const storedHttpUrl = z.pipe(
+  httpUrl,
+  z.pipe(
+    z.transform((value: string) => new URL(value).href),
+    z.string().check(z.maxLength(HTTP_URL_MAX)),
+  ),
+)
