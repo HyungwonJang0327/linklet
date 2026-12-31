@@ -1,15 +1,16 @@
 import 'server-only'
 
-import { requireUser, type Requester } from '@/features/auth'
+import { requireOwner, requireUser, type Requester } from '@/features/auth'
 import { AppError } from '@/shared/lib/api-error'
 import { checkUrlRules } from '@/shared/lib/safe-fetch'
-import { URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
+import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import type { ItemDto, WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type { CreateWishlistInput } from '../schema'
 import {
   createWishlistWithinLimit,
+  findWishlistDetail,
   listWishlistsByOwner,
   type WishlistDetailRow,
   type WishlistSummaryRow,
@@ -69,6 +70,21 @@ function assertImageUrlAllowed(imageUrl: string | null | undefined, path: string
   throw new AppError('VALIDATION_FAILED', [{ path, code: URL_NOT_ALLOWED_CODE }])
 }
 
+/**
+ * 위시리스트 하나를 `find` 로 읽는다. 비로그인 → 401(있는지 없는지 알려주기 전에), 없는 id·UUID 가 아닌 id → 404(W19).
+ * 소유자 판정은 하지 않는다 — 부르는 쪽이 `requireOwner`·`requireOwnerOrAdmin` 중 하나를 이어서 부른다
+ */
+async function loadWishlist<T>(
+  requester: Requester,
+  id: string,
+  find: (id: string) => Promise<T | null>,
+): Promise<T> {
+  requireUser(requester)
+  const row = isUuid(id) ? await find(id) : null
+  if (row === null) throw new AppError('NOT_FOUND')
+  return row
+}
+
 /** 로그인한 사용자 본인의 위시리스트 전부(F13) — 최근 수정순. 비로그인 → 401. 관리자도 자기 것만 본다 */
 export async function listMyWishlists(requester: Requester): Promise<WishlistSummaryDto[]> {
   const { userId } = requireUser(requester)
@@ -88,5 +104,12 @@ export async function createWishlist(
 
   const row = await createWishlistWithinLimit(userId, input, MAX_WISHLISTS_PER_USER)
   if (row === null) throw new AppError('LIMIT_REACHED')
+  return toDetailDto(row)
+}
+
+/** 내 위시리스트 하나와 아이템 전부(F17 편집 화면). 소유자만 — 관리자도 남의 것은 읽지 못한다(P5: 공개 403 · 비공개 404) */
+export async function getMyWishlist(requester: Requester, id: string): Promise<WishlistDetailDto> {
+  const row = await loadWishlist(requester, id, findWishlistDetail)
+  requireOwner(requester, row)
   return toDetailDto(row)
 }
