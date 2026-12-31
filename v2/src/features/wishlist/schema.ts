@@ -5,6 +5,11 @@ import { maxCodePoints, storedHttpUrl } from '@/shared/lib/validation'
 // 위시리스트·아이템 요청 모양 — 클라이언트 폼과 서버(Route Handler·서비스)가 이 파일 하나를 같이 쓴다.
 // server-only 를 붙이지 않는다. 결정: decisions/wishlist.md W1~W6.
 
+/** 위시리스트 텍스트 길이 상한(코드 포인트, W1·W3) */
+export const WISHLIST_TEXT_MAX = {
+  title: 30,
+} as const
+
 /** 아이템 텍스트 길이 상한(코드 포인트, W3). 링크 미리보기가 자르는 길이와 같아 미리보기 값을 그대로 저장할 수 있다 */
 export const ITEM_TEXT_MAX = {
   title: 200,
@@ -51,3 +56,14 @@ export const createItemInputSchema = z
 
 /** 검증 뒤의 값 — 생략한 필드가 `null` 로 채워져 있다 */
 export type CreateItemInput = z.infer<typeof createItemInputSchema>
+
+/**
+ * 위시리스트 생성 — `POST /api/wishlists` 본문(W5·W6). 첫 아이템은 0개 또는 1개다.
+ * 설명·카테고리·공개 여부는 생성 때 받지 않는다 — 상세의 `PATCH` 로 바꾼다.
+ */
+export const createWishlistInputSchema = z.object({
+  title: requiredText(WISHLIST_TEXT_MAX.title),
+  item: z.optional(createItemInputSchema),
+})
+
+export type CreateWishlistInput = z.infer<typeof createWishlistInputSchema>

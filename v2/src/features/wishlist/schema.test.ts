@@ -3,7 +3,12 @@ import * as z from 'zod/mini'
 
 import { HTTP_URL_MAX, toFieldErrors } from '@/shared/lib/validation'
 
-import { createItemInputSchema, ITEM_TEXT_MAX } from './schema'
+import {
+  createItemInputSchema,
+  createWishlistInputSchema,
+  ITEM_TEXT_MAX,
+  WISHLIST_TEXT_MAX,
+} from './schema'
 
 // decisions/wishlist.md W1~W6 — 입력 경계값
 
@@ -141,4 +146,49 @@ describe('createItemInputSchema', () => {
       expect(errors(over)).toEqual([{ path: 'currency', code: 'custom' }])
     },
   )
+})
+
+describe('createWishlistInputSchema', () => {
+  const errors = (body: unknown) => errorsOf(createWishlistInputSchema, body)
+
+  it('제목만으로 만든다', () => {
+    expect(z.parse(createWishlistInputSchema, { title: ' 생일 ' })).toEqual({ title: '생일' })
+  })
+
+  it(`제목은 1~${WISHLIST_TEXT_MAX.title}자 — 이모지도 1자`, () => {
+    const atLimit = '🎂'.repeat(WISHLIST_TEXT_MAX.title)
+    expect(z.parse(createWishlistInputSchema, { title: '가' })).toEqual({ title: '가' })
+    expect(z.parse(createWishlistInputSchema, { title: atLimit })).toEqual({ title: atLimit })
+    expect(errors({ title: `${atLimit}!` })).toEqual([{ path: 'title', code: 'too_big' }])
+    expect(errors({ title: '  ' })).toEqual([{ path: 'title', code: 'too_small' }])
+    expect(errors({})).toEqual([{ path: 'title', code: 'invalid_type' }])
+  })
+
+  it('첫 아이템은 아이템 추가와 같은 규칙으로 검사한다', () => {
+    expect(z.parse(createWishlistInputSchema, { title: '생일', item: ITEM })).toEqual({
+      title: '생일',
+      item: z.parse(createItemInputSchema, ITEM),
+    })
+    expect(errors({ title: '생일', item: { ...ITEM, productUrl: 'ftp://x.example' } })).toEqual([
+      { path: 'item.productUrl', code: 'invalid_format' },
+    ])
+  })
+
+  it('첫 아이템 자리에 배열·null 은 받지 않는다', () => {
+    for (const item of [[ITEM], null]) {
+      expect(errors({ title: '생일', item })).toContainEqual({ path: 'item', code: 'invalid_type' })
+    }
+  })
+
+  it('생성 때 받지 않는 필드(설명·카테고리·공개 여부·소유자)는 버린다', () => {
+    expect(
+      z.parse(createWishlistInputSchema, {
+        title: '생일',
+        description: 'x',
+        category: 'birthday',
+        isPublic: false,
+        userId: 'someone-else',
+      }),
+    ).toEqual({ title: '생일' })
+  })
 })
