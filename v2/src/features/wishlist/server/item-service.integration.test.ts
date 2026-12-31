@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Requester } from '@/features/auth'
 import type { db as Db } from '@/server/db'
@@ -236,6 +236,91 @@ describe.skipIf(!reachable)('item service — 통합 (로컬 테스트 DB, 미�
           expect(await outcome(service.removeItem(as('owner'), target))).toBe('NOT_FOUND')
         }
       })
+    })
+  })
+
+  // W16·W20 — 전부 이 위시리스트의 아이템일 때만 지운다
+  describe('removeItems', () => {
+    const MISSING_ID = '019b0000-0000-7000-8000-000000000000'
+    const user = (userId: string, role: 'user' | 'admin' = 'user'): Requester => ({
+      kind: 'user',
+      userId,
+      role,
+    })
+    const makeWith = async (userId: string, isPublic = true) => {
+      const { id, items } = await db.wishlist.create({
+        data: {
+          userId,
+          title: '생일',
+          isPublic,
+          items: {
+            create: [0, 1].map((position) => ({
+              title: '컵',
+              productUrl: 'https://shop.example.com/',
+              position,
+            })),
+          },
+        },
+        include: { items: true },
+      })
+      return { id, itemIds: items.map((item) => item.id) }
+    }
+    const codeOf = (promise: Promise<unknown>) =>
+      promise.then(
+        () => 'ok',
+        (error: { code?: unknown }) => error.code,
+      )
+
+    it.each<[string, () => Requester, string, string]>([
+      ['비로그인', () => ({ kind: 'anonymous' }), 'UNAUTHENTICATED', 'UNAUTHENTICATED'],
+      ['소유자', () => user(ownerId), 'ok', 'ok'],
+      ['타인', () => user(otherId), 'FORBIDDEN', 'NOT_FOUND'],
+      ['관리자', () => user(otherId, 'admin'), 'ok', 'ok'],
+    ])('%s — 거부되면 남아 있다', async (_name, requester, whenPublic, whenPrivate) => {
+      const cases = [
+        { target: await makeWith(ownerId, true), expected: whenPublic },
+        { target: await makeWith(ownerId, false), expected: whenPrivate },
+      ]
+      for (const { target, expected } of cases) {
+        const { id, itemIds } = target
+        expect(await codeOf(service.removeItems(requester(), id, { itemIds }))).toBe(expected)
+        const left = await db.wishlistItem.count({ where: { wishlistId: id } })
+        expect(left).toBe(expected === 'ok' ? 0 : 2)
+      }
+    })
+
+    it('없는 id·내 다른 위시리스트·타인 아이템 — 모두 같은 409, 아무것도 안 지우고 개수만 로그', async () => {
+      const { logger } = await import('@/server/logger')
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const mine = await makeWith(ownerId)
+      const [another, others] = [await makeWith(ownerId), await makeWith(otherId)]
+
+      const foreign = [MISSING_ID, another.itemIds[0] ?? '', others.itemIds[0] ?? '']
+      for (const id of foreign) {
+        warn.mockClear()
+        const error: unknown = await service
+          .removeItems(user(ownerId), mine.id, { itemIds: [...mine.itemIds, id] })
+          .catch((reason: unknown) => reason)
+        expect(error).toMatchObject({ code: 'CONFLICT', details: undefined })
+        expect(warn.mock.calls).toEqual([
+          [
+            'wishlist.item_set_conflict',
+            {
+              route: `/api/wishlists/${mine.id}/item-deletions`,
+              userId: ownerId,
+              wishlistId: mine.id,
+              count: 1,
+            },
+          ],
+        ])
+      }
+      expect(await db.wishlistItem.count()).toBe(6)
+      warn.mockRestore()
+    })
+
+    it.each([MISSING_ID, 'not-a-uuid'])('없는 위시리스트(%s) — NOT_FOUND', async (id) => {
+      const itemIds = [MISSING_ID]
+      expect(await codeOf(service.removeItems(user(ownerId), id, { itemIds }))).toBe('NOT_FOUND')
     })
   })
 })

@@ -1,17 +1,27 @@
 import 'server-only'
 
 import { requireOwner, requireOwnerOrAdmin, type Requester } from '@/features/auth'
+import { logger } from '@/server/logger'
 import { AppError } from '@/shared/lib/api-error'
 
 import type { ItemDto } from '../dto'
 import { MAX_ITEMS_PER_WISHLIST } from '../limits'
-import type { CreateItemInput, UpdateItemInput } from '../schema'
+import type { CreateItemInput, DeleteItemsInput, UpdateItemInput } from '../schema'
 import { toItemDto } from './dto-mapper'
 import { assertImageUrlAllowed, loadExisting } from './guards'
-import { createItemWithinLimit, deleteItem, findItemOwnership, updateItem } from './item-repository'
+import {
+  createItemWithinLimit,
+  deleteItem,
+  deleteItems,
+  findItemOwnership,
+  updateItem,
+} from './item-repository'
 import { findWishlistOwnership } from './repository'
 
 // 아이템 서비스 — 권한은 아이템이 속한 위시리스트 기준으로 판정한다(AUDIT M1). 결정: decisions/wishlist.md, decisions/authorization.md.
+
+/** 일괄 삭제 409 의 경고 로그 이벤트(W20) */
+export const ITEM_SET_CONFLICT_EVENT = 'wishlist.item_set_conflict'
 
 /**
  * 위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만 — 관리자도 남의 것에는 추가하지 못한다(P3).
@@ -55,4 +65,29 @@ export async function removeItem(requester: Requester, id: string): Promise<void
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwnerOrAdmin(requester, ownership)
   if (!(await deleteItem(id, ownership.wishlistId))) throw new AppError('NOT_FOUND')
+}
+
+/**
+ * 아이템 여러 개를 지운다(F21). 위시리스트 소유자, 또는 제재하는 관리자(P3).
+ * 하나라도 이 위시리스트의 아이템이 아니면 이유를 구분하지 않고 409 로 전부 거부한다(W16) — 남의 것이 섞였는지 드러내지 않는다
+ */
+export async function removeItems(
+  requester: Requester,
+  wishlistId: string,
+  input: DeleteItemsInput,
+): Promise<void> {
+  const ownership = await loadExisting(requester, wishlistId, findWishlistOwnership)
+  const { userId } = requireOwnerOrAdmin(requester, ownership)
+
+  const result = await deleteItems(wishlistId, input.itemIds)
+  if (result.ok) return
+  if (result.reason === 'not_found') throw new AppError('NOT_FOUND')
+  // 예상된 실패지만 문의 대응·조작 반복 확인용으로 남긴다(W20). itemIds 는 요청 본문이라 개수만
+  logger.warn(ITEM_SET_CONFLICT_EVENT, {
+    route: `/api/wishlists/${wishlistId}/item-deletions`,
+    userId,
+    wishlistId,
+    count: result.mismatchCount,
+  })
+  throw new AppError('CONFLICT')
 }
