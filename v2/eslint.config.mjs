@@ -14,11 +14,11 @@ const RESTRICTED_PATHS = [
   { name: 'zod/v4-mini', message: "'zod/mini' 경로 하나로 통일 (별칭 금지)" },
 ]
 
-// decisions/architecture.md A4 — 기능끼리는 index.ts 공개 API로만
+// decisions/architecture.md A4 — 기능끼리는 index.ts 공개 API로만. 서버 전용 공개 API(server/index.ts)도 허용하되 그 아래 파일은 막는다
 const FEATURE_BOUNDARY_PATTERN = {
-  group: ['@/features/*/*'],
+  group: ['@/features/*/*', '!@/features/*/server', '@/features/*/server/*'],
   message:
-    "다른 기능은 '@/features/{이름}' (index.ts)로만 import한다. 같은 기능 안에서는 상대 경로를 쓴다.",
+    "다른 기능은 '@/features/{이름}' (index.ts) 또는 서버 전용 '@/features/{이름}/server' 로만 import한다. 같은 기능 안에서는 상대 경로를 쓴다.",
 }
 
 // CLAUDE.md 함정 6 예외의 울타리 — 시드(prisma/seed.mts·e2e/seed-e2e-users.mts, top-level 에서 실행·자체 PrismaClient)와
@@ -121,7 +121,14 @@ const eslintConfig = defineConfig([
             SEED_IMPORT_PATTERN,
             TEST_DB_IMPORT_PATTERN,
             {
-              group: ['@/server', '@/server/*', '**/server/*', '../server', '../../server'],
+              group: [
+                '@/server',
+                '@/server/*',
+                '@/features/*/server',
+                '**/server/*',
+                '../server',
+                '../../server',
+              ],
               message: '클라이언트 코드에서 서버 전용 모듈(server/)을 import하지 않는다.',
             },
           ],
