@@ -8,7 +8,9 @@ import * as z from 'zod/mini'
 
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
 import {
+  createItemInputSchema,
   createWishlistInputSchema,
+  itemDtoSchema,
   updateWishlistInputSchema,
   wishlistDetailDtoSchema,
   wishlistSummaryDtoSchema,
@@ -237,6 +239,30 @@ const paths: ZodOpenApiObject['paths'] = {
       responses: {
         '204': { description: '삭제됨 — 본문 없음' },
         ...errorResponses(WISHLIST_ACCESS_ERRORS, { write: true }),
+      },
+    },
+  },
+  '/api/wishlists/{id}/items': {
+    post: {
+      operationId: 'addItem',
+      summary: '아이템 추가',
+      description:
+        '위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만. 미리보기 값은 클라이언트가 보낸 것을 검사해 저장하고, 서버가 상품 링크를 다시 가져오지 않는다.',
+      tags: ['item'],
+      ...loginRequired,
+      ...wishlistIdParams,
+      requestBody: { required: true, content: json(createItemInputSchema) },
+      responses: {
+        '201': createdResponse('추가한 아이템', itemDtoSchema),
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+            ...WISHLIST_ACCESS_ERRORS,
+            LIMIT_REACHED: '위시리스트당 아이템 100개 상한(F39)',
+          },
+          { write: true },
+        ),
       },
     },
   },
