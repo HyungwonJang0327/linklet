@@ -7,15 +7,22 @@ import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 import type { ItemDto, WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_ITEMS_PER_WISHLIST, MAX_WISHLISTS_PER_USER } from '../limits'
-import type { CreateItemInput, CreateWishlistInput, UpdateWishlistInput } from '../schema'
+import type {
+  CreateItemInput,
+  CreateWishlistInput,
+  UpdateItemInput,
+  UpdateWishlistInput,
+} from '../schema'
 import {
   createItemWithinLimit,
   createWishlistWithinLimit,
   deleteWishlist,
+  findItemOwnership,
   findWishlistDetail,
   findWishlistOwnership,
   type ItemRow,
   listWishlistsByOwner,
+  updateItem,
   updateWishlist,
   type WishlistDetailRow,
   type WishlistSummaryRow,
@@ -76,10 +83,10 @@ function assertImageUrlAllowed(imageUrl: string | null | undefined, path: string
 }
 
 /**
- * 위시리스트 하나를 `find` 로 읽는다. 비로그인 → 401(있는지 없는지 알려주기 전에), 없는 id·UUID 가 아닌 id → 404(W19).
+ * id 하나로 위시리스트나 아이템을 `find` 로 읽는다. 비로그인 → 401(있는지 없는지 알려주기 전에), 없는 id·UUID 가 아닌 id → 404(W19).
  * 소유자 판정은 하지 않는다 — 부르는 쪽이 `requireOwner`·`requireOwnerOrAdmin` 중 하나를 이어서 부른다
  */
-async function loadWishlist<T>(
+async function loadExisting<T>(
   requester: Requester,
   id: string,
   find: (id: string) => Promise<T | null>,
@@ -114,7 +121,7 @@ export async function createWishlist(
 
 /** 내 위시리스트 하나와 아이템 전부(F17 편집 화면). 소유자만 — 관리자도 남의 것은 읽지 못한다(P5: 공개 403 · 비공개 404) */
 export async function getMyWishlist(requester: Requester, id: string): Promise<WishlistDetailDto> {
-  const row = await loadWishlist(requester, id, findWishlistDetail)
+  const row = await loadExisting(requester, id, findWishlistDetail)
   requireOwner(requester, row)
   return toDetailDto(row)
 }
@@ -125,7 +132,7 @@ export async function updateMyWishlist(
   id: string,
   input: UpdateWishlistInput,
 ): Promise<WishlistDetailDto> {
-  requireOwner(requester, await loadWishlist(requester, id, findWishlistOwnership))
+  requireOwner(requester, await loadExisting(requester, id, findWishlistOwnership))
   const row = await updateWishlist(id, input)
   if (row === null) throw new AppError('NOT_FOUND')
   return toDetailDto(row)
@@ -133,7 +140,7 @@ export async function updateMyWishlist(
 
 /** 위시리스트와 아이템을 지운다(F17). 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
 export async function removeWishlist(requester: Requester, id: string): Promise<void> {
-  requireOwnerOrAdmin(requester, await loadWishlist(requester, id, findWishlistOwnership))
+  requireOwnerOrAdmin(requester, await loadExisting(requester, id, findWishlistOwnership))
   if (!(await deleteWishlist(id))) throw new AppError('NOT_FOUND')
 }
 
@@ -146,10 +153,30 @@ export async function addItem(
   wishlistId: string,
   input: CreateItemInput,
 ): Promise<ItemDto> {
-  requireOwner(requester, await loadWishlist(requester, wishlistId, findWishlistOwnership))
+  requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
   assertImageUrlAllowed(input.imageUrl, 'imageUrl')
 
   const result = await createItemWithinLimit(wishlistId, input, MAX_ITEMS_PER_WISHLIST)
   if (!result.ok) throw new AppError(result.reason === 'limit' ? 'LIMIT_REACHED' : 'NOT_FOUND')
   return toItemDto(result.item)
+}
+
+/**
+ * 아이템의 보낸 필드만 바꾼다(F21, 받음 표시 포함). 권한은 위시리스트 기준이고 소유자만(P3·P5).
+ * 이미지 주소 차단 → 400 · 가격이 없는 아이템에 통화만 → 400(W23) · 확인과 수정 사이에 지워졌으면 404
+ */
+export async function editItem(
+  requester: Requester,
+  id: string,
+  input: UpdateItemInput,
+): Promise<ItemDto> {
+  const ownership = await loadExisting(requester, id, findItemOwnership)
+  requireOwner(requester, ownership)
+  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+
+  const result = await updateItem(id, ownership.wishlistId, input)
+  if (result.ok) return toItemDto(result.item)
+  if (result.reason === 'not_found') throw new AppError('NOT_FOUND')
+  // 스키마의 같은 규칙(W3)과 같은 details — 화면이 한 가지로 처리한다
+  throw new AppError('VALIDATION_FAILED', [{ path: 'currency', code: 'custom' }])
 }

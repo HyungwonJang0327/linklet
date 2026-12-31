@@ -5,6 +5,7 @@ import 'server-only'
 export {
   addItem,
   createWishlist,
+  editItem,
   getMyWishlist,
   listMyWishlists,
   removeWishlist,
