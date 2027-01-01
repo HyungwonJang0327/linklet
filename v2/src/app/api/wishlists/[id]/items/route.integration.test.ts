@@ -97,6 +97,17 @@ describe.skipIf(!reachable)(
       expect(await db.wishlistItem.count()).toBe(0)
     })
 
+    it('쓰기 한도를 넘으면 429 + Retry-After(W24)', async () => {
+      await db.requestRateLimit.create({
+        data: { key: `wishlist-write:${userId}`, windowStart: new Date(), count: 120 },
+      })
+      const res = await post(id, { title: '컵', productUrl: 'https://shop.example.com/' })
+      expect(res.status).toBe(429)
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect((await res.json()).error.code).toBe('RATE_LIMITED')
+      expect(await db.wishlistItem.count()).toBe(0)
+    })
+
     it('UUID 가 아닌 위시리스트 id — 404', async () => {
       const res = await post('not-a-uuid', { title: '컵', productUrl: 'https://shop.example.com/' })
       expect(res.status).toBe(404)

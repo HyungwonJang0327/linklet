@@ -1,11 +1,35 @@
 import 'server-only'
 
-import { requireUser, type Requester } from '@/features/auth'
+import { type AuthenticatedRequester, requireUser, type Requester } from '@/features/auth'
+import { postgresRateLimiter } from '@/server/rate-limiter'
 import { AppError, type FieldError } from '@/shared/lib/api-error'
+import type { RateLimitRule } from '@/shared/lib/rate-limit'
 import { checkUrlRules } from '@/shared/lib/safe-fetch'
 import { isUuid, URL_NOT_ALLOWED_CODE } from '@/shared/lib/validation'
 
 // 위시리스트·아이템 서비스가 같이 쓰는 앞단 검사.
+
+/** 위시리스트·아이템 쓰기를 전부 합쳐 사용자 한 명당 60초 고정 창에 120회(W24). 바꿀 때는 이 상수만 */
+export const WISHLIST_WRITE_RATE_LIMIT: RateLimitRule = { max: 120, windowSeconds: 60 }
+
+/** 내부 사용자 ID 로만 센다 */
+export const writeRateLimitKeyOf = (userId: string): string => `wishlist-write:${userId}`
+
+/**
+ * 쓰기 서비스의 첫 줄. 비로그인 → 401(세지 않는다) · 한도 초과 → 429 `RATE_LIMITED` + `Retry-After`.
+ * 대상을 읽거나 잠그기 **전에** 센다 — 한 사용자의 동시 요청이 행 잠금을 기다리며 커넥션 풀을 차지하지 않게(보안 검토 M-1)
+ */
+export async function requireWriteAllowance(requester: Requester): Promise<AuthenticatedRequester> {
+  const user = requireUser(requester)
+  const limit = await postgresRateLimiter.consume(
+    writeRateLimitKeyOf(user.userId),
+    WISHLIST_WRITE_RATE_LIMIT,
+  )
+  if (!limit.allowed) {
+    throw new AppError('RATE_LIMITED', undefined, { retryAfterSeconds: limit.retryAfterSeconds })
+  }
+  return user
+}
 
 /** `new URL()` 이 이미 표준 형태로 바꾼 값(W4)이라 실패하지 않는다 */
 function hasUserinfo(url: string): boolean {

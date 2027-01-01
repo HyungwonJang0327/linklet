@@ -13,7 +13,7 @@ import type {
   UpdateItemInput,
 } from '../schema'
 import { toItemDto } from './dto-mapper'
-import { assertItemLinksAllowed, loadExisting } from './guards'
+import { assertItemLinksAllowed, loadExisting, requireWriteAllowance } from './guards'
 import {
   createItemWithinLimit,
   deleteItem,
@@ -24,7 +24,7 @@ import {
 } from './item-repository'
 import { findWishlistOwnership } from './repository'
 
-// 아이템 서비스 — 권한은 아이템이 속한 위시리스트 기준으로 판정한다(AUDIT M1). 결정: decisions/wishlist.md, decisions/authorization.md.
+// 아이템 서비스 — 권한은 아이템이 속한 위시리스트 기준으로 판정한다(AUDIT M1). 쓰기는 전부 빈도 제한(W24)부터. 결정: decisions/wishlist.md, decisions/authorization.md.
 
 /** 일괄 삭제 409 의 경고 로그 이벤트(W20) */
 export const ITEM_SET_CONFLICT_EVENT = 'wishlist.item_set_conflict'
@@ -38,6 +38,7 @@ export async function addItem(
   wishlistId: string,
   input: CreateItemInput,
 ): Promise<ItemDto> {
+  await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
   assertItemLinksAllowed(input)
 
@@ -55,6 +56,7 @@ export async function editItem(
   id: string,
   input: UpdateItemInput,
 ): Promise<ItemDto> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwner(requester, ownership)
   assertItemLinksAllowed(input)
@@ -68,6 +70,7 @@ export async function editItem(
 
 /** 아이템 하나를 지운다(F21). 위시리스트 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
 export async function removeItem(requester: Requester, id: string): Promise<void> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwnerOrAdmin(requester, ownership)
   if (!(await deleteItem(id, ownership.wishlistId))) throw new AppError('NOT_FOUND')
@@ -82,6 +85,7 @@ export async function removeItems(
   wishlistId: string,
   input: DeleteItemsInput,
 ): Promise<void> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, wishlistId, findWishlistOwnership)
   const { userId } = requireOwnerOrAdmin(requester, ownership)
 
@@ -107,6 +111,7 @@ export async function changeItemOrder(
   wishlistId: string,
   input: ReorderItemsInput,
 ): Promise<void> {
+  await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
   const result = await reorderItems(wishlistId, input.itemIds)
   if (!result.ok) throw new AppError(result.reason === 'mismatch' ? 'CONFLICT' : 'NOT_FOUND')
