@@ -47,7 +47,7 @@
 
 security-reviewer Phase 2 검토(2026-11-28) 후속 — 둘 다 **쓰기 E2E(Phase 4 F13 이후)가 생기기 전**에 처리한다(사용자 결정 2026-11-28: 지금은 읽기 E2E 만이라 미룸).
 
-- [ ] `playwright.config.ts` E2E 서버 env 가 `.env.local` 의 외부 서비스 키를 덮지 않는다 — `next build`·`next start` 는 `.env.local` 을 스스로 읽으므로 개발자 env 에 `SENTRY_AUTH_TOKEN` 이 생기면 로컬 `pnpm test:e2e` 빌드가 소스맵을 Sentry 에 업로드하고 `NEXT_PUBLIC_GA_MEASUREMENT_ID`·`R2_*` 도 E2E 서버에 섞인다(11-23 DSN 건과 같은 유형). `E2E_SERVER_ENV` 에 외부 키 전부 `''` 명시(빈 문자열은 env 모듈이 undefined 로 바꿈) + "새 외부 키가 생기면 추가" 규칙을 testing T13 에 / 커밋: `test(config): E2E 서버 env 가 외부 서비스 키를 비운다`
+- [x] (2027-01-01 `983f2e8` — 쓰기 E2E 보다 늦게 처리됨. `.env.example` 에 있는 키를 빠뜨리면 실행 전에 실패) `playwright.config.ts` E2E 서버 env 가 `.env.local` 의 외부 서비스 키를 덮지 않는다 — `next build`·`next start` 는 `.env.local` 을 스스로 읽으므로 개발자 env 에 `SENTRY_AUTH_TOKEN` 이 생기면 로컬 `pnpm test:e2e` 빌드가 소스맵을 Sentry 에 업로드하고 `NEXT_PUBLIC_GA_MEASUREMENT_ID`·`R2_*` 도 E2E 서버에 섞인다(11-23 DSN 건과 같은 유형). `E2E_SERVER_ENV` 에 외부 키 전부 `''` 명시(빈 문자열은 env 모듈이 undefined 로 바꿈) + "새 외부 키가 생기면 추가" 규칙을 testing T13 에 / 커밋: `test(config): E2E 서버 env 가 외부 서비스 키를 비운다`
 - [x] (2026-12-13, `f5ed101` — `false` 로 고정, 포트 점유 시 Playwright 가 "is already used" 로 실패) `playwright.config.ts` `reuseExistingServer: !CI` — 3002 에 다른 서버(예: 실제 `.env.local` 로 띄운 `next start`, dev DB)가 떠 있으면 globalSetup 은 테스트 DB 를 시드하고 **테스트는 그 서버에 붙는다**(globalSetup 로컬 가드는 Playwright 프로세스 env 만 본다). `false` 로 고정 또는 재사용 전 모드 확인(`/ko/e2e/throw` 가 500 이면 E2E 모드) / 커밋: `test(config): E2E 는 자기가 띄운 서버만 쓴다`
 
 ## Phase 3 — 링크 미리보기
@@ -69,9 +69,9 @@ migrator 가 코드와 함께 단위 테스트를 쓴다(T3). tester 는 **정�
 migrator 쪽(메인) 서버 작업이 API 마다 통합 테스트를 같이 쓴다(T3). tester 는 **엔드포인트를 가로지르는 표와 우회 시도**, 화면이 생긴 뒤의 E2E 를 맡는다.
 선행: 위 Phase 2 후속 "E2E 서버 env 외부 키 비우기" 는 **첫 쓰기 E2E 전**에 끝낸다(사용자 결정 2026-11-28).
 
-- [ ] 권한 행렬 — 위시리스트·아이템 엔드포인트 전부 × 요청자(비로그인 · 차단 사용자 · 타인 — 대상 비공개/공개 · 소유자 · 관리자) → authorization P1~P5 의 기대 상태 코드를 **한 파일의 표**로. 새 API 가 생기면 행을 추가하지 않으면 실패하게(`src/openapi` 의 paths 와 표의 키 비교) / 커밋: `test(wishlist): 엔드포인트 권한 행렬` / FEATURES: F13·F17·F19·F21·F22 (M1 IDOR)
-- [ ] 남용 방지 상한 우회 시도(F39) — 상한-1 에서 병렬 생성·병렬 아이템 추가(정확히 상한까지만 성공), 첫 아이템 포함 생성으로 아이템 상한 우회, 삭제 직후 추가 경합 / 커밋: `test(wishlist): 남용 방지 상한 우회 시도` / FEATURES: F39 **동등성 확인**(단위·통합 부분)
-- [ ] 응답에 개인정보 없음 — 위시리스트·아이템 응답 본문 전부에 `email`·`name`·`user` 키가 없다(함정 3 — 공유 페이지 Phase 5 전에 소유자 응답부터) / 커밋: `test(wishlist): 응답에 개인정보 없음`
+- [x] (2027-01-01 `7a9c4ef`) 권한 행렬 — 위시리스트·아이템 엔드포인트 전부 × 요청자(비로그인 · 차단 사용자 · 타인 — 대상 비공개/공개 · 소유자 · 관리자) → authorization P1~P5 의 기대 상태 코드를 **한 파일의 표**로. 새 API 가 생기면 행을 추가하지 않으면 실패하게(`src/openapi` 의 paths 와 표의 키 비교) / 커밋: `test(wishlist): 엔드포인트 권한 행렬` / FEATURES: F13·F17·F19·F21·F22 (M1 IDOR)
+- [x] (2027-01-01 `148de02`) 남용 방지 상한 우회 시도(F39) — 상한-1 에서 병렬 생성·병렬 아이템 추가(정확히 상한까지만 성공), 첫 아이템 포함 생성으로 아이템 상한 우회, 삭제 직후 추가 경합 / 커밋: `test(wishlist): 남용 방지 상한 우회 시도` / FEATURES: F39 **동등성 확인**(단위·통합 부분)
+- [x] (2027-01-01 `61cc5c8`) 응답에 개인정보 없음 — 위시리스트·아이템 응답 본문 전부에 `email`·`name`·`user` 키가 없다(함정 3 — 공유 페이지 Phase 5 전에 소유자 응답부터) / 커밋: `test(wishlist): 응답에 개인정보 없음`
 - [ ] E2E — **화면이 생긴 뒤**(사용자 화면 작업 순서에 맞춘다), FEATURES "동등성 확인 방법" 그대로 기능마다 커밋 하나: F13 4상태(에러는 `page.route` 로 API 실패 주입) · F14 로그인 → 링크 → 생성 → 공유 링크 복사 3분 이내 · F15 비공개 전환(공유 페이지 404 는 Phase 5 공유 페이지 뒤) · F16 카테고리 미선택 생성·3개 언어 표시(키 노출 없음) · F17 편집·삭제 모달 키보드 · F19 링크 → 미리보기 → 추가(미리보기 200 은 E2E 에서 못 만든다 — link-preview E2E 주석, 실패 경로로 이름만 적어 담기) · F21 각 동작 + 연타 1회 · F22 마우스·키보드 재정렬 후 새로고침 유지 / FEATURES: 각 행
 - [ ] 기준선 대응 — Phase 0 `test(wishlist): 기존 앱 핵심 흐름 기준선 E2E` 의 시나리오를 v2 에서 같은 의도로 통과(경로·문구 차이는 대응표로) — mvp-todo Phase 4 마지막 줄 / FEATURES: F13–F17·F19·F21
-- [ ] Phase 4 커버리지 — `features/wishlist` T4 대상(80%). `pnpm test:coverage` 수치와 미달 파일 보고(커밋 없음)
+- [x] (2027-01-01 — 전체 98.17/95.41/98.87/99.37, 미달 없음. F20 뒤 다시 잰다) Phase 4 커버리지 — `features/wishlist` T4 대상(80%). `pnpm test:coverage` 수치와 미달 파일 보고(커밋 없음)
