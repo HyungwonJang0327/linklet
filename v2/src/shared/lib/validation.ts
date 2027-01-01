@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 
 import { AppError, type FieldError } from './api-error'
+import { removeInvisible } from './invisible-text'
 
 // Zod 검증 실패 → AppError('VALIDATION_FAILED', details) 변환 — decisions/api-response.md V2, error-handling.md E1
 // 서버(Route Handler 래퍼)와 클라이언트 폼이 같은 변환을 쓰므로 server-only 를 붙이지 않는다.
@@ -77,6 +78,14 @@ export function maxCodePoints(max: number) {
  * 검사하지 않으면 DB 에러(500)가 된다. DB 에 저장하는 텍스트 입력에 건다 — 링크는 `new URL()` 이 `%00` 으로 바꿔 필요 없다.
  */
 export const noNullChar = z.refine<string>((text) => !text.includes('\u0000'))
+
+/**
+ * 저장하는 텍스트의 보이지 않는 문자를 지우고 NEL 은 줄바꿈으로 바꾼다(decisions/wishlist.md W26). 길이·필수 검사보다 **먼저** 건다.
+ * NUL 이 있으면 손대지 않는다 — 지우면 `noNullChar` 가 거부하지 못한다(W21).
+ */
+export const stripInvisible = z.overwrite<string>((text) =>
+  text.includes('\u0000') ? text : removeInvisible(text).replaceAll('\u0085', '\n'),
+)
 
 /**
  * 저장하는 링크 — `httpUrl` 검사 뒤 표준 형태(`new URL(x).href`, 퍼센트 인코딩·퓨니코드)로 바꾼다(decisions/wishlist.md W4).

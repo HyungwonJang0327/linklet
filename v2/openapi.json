@@ -271,7 +271,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "1~30자(코드 포인트), 앞뒤 공백 제거"
+                    "description": "1~30자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거"
                   },
                   "item": {
                     "type": "object",
@@ -279,13 +279,13 @@
                       "title": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "1~200자(코드 포인트), 앞뒤 공백 제거"
+                        "description": "1~200자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거"
                       },
                       "description": {
                         "anyOf": [
                           {
                             "type": "string",
-                            "description": "최대 1000자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                            "description": "최대 1000자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                           },
                           {
                             "type": "null"
@@ -315,7 +315,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "description": "최대 100자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                            "description": "최대 100자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                           },
                           {
                             "type": "null"
@@ -570,13 +570,13 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "1~30자(코드 포인트), 앞뒤 공백 제거"
+                    "description": "1~30자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거"
                   },
                   "description": {
                     "anyOf": [
                       {
                         "type": "string",
-                        "description": "최대 500자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                        "description": "최대 500자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                       },
                       {
                         "type": "null"
@@ -784,13 +784,13 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "1~200자(코드 포인트), 앞뒤 공백 제거"
+                    "description": "1~200자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거"
                   },
                   "description": {
                     "anyOf": [
                       {
                         "type": "string",
-                        "description": "최대 1000자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                        "description": "최대 1000자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                       },
                       {
                         "type": "null"
@@ -820,7 +820,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "description": "최대 100자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                        "description": "최대 100자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                       },
                       {
                         "type": "null"
@@ -1230,13 +1230,13 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "1~200자(코드 포인트), 앞뒤 공백 제거"
+                    "description": "1~200자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거"
                   },
                   "description": {
                     "anyOf": [
                       {
                         "type": "string",
-                        "description": "최대 1000자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                        "description": "최대 1000자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                       },
                       {
                         "type": "null"
@@ -1266,7 +1266,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "description": "최대 100자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
+                        "description": "최대 100자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장"
                       },
                       {
                         "type": "null"

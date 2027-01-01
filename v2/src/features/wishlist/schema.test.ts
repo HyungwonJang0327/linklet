@@ -342,3 +342,39 @@ describe.each([
     expect(errorsOf(schema, { itemIds })).toEqual([expected])
   })
 })
+
+// W26 — 지운 뒤에 길이·필수를 본다
+describe('보이지 않는 문자', () => {
+  const URL_FIELD = { productUrl: 'https://shop.example.com/' }
+
+  it('모든 텍스트 필드에서 지우고 줄바꿈은 남긴다', () => {
+    expect(
+      z.parse(createItemInputSchema, {
+        ...URL_FIELD,
+        title: '\u202E컵\u200B ',
+        description: '첫 줄\n둘째\u0001 줄\u0085셋째',
+        siteName: '\u3164',
+      }),
+    ).toMatchObject({ title: '컵', description: '첫 줄\n둘째 줄\n셋째', siteName: null })
+    expect(
+      z.parse(updateWishlistInputSchema, { title: '생\u2060일', description: '\u200B' }),
+    ).toEqual({ title: '생일', description: null })
+  })
+
+  it.each(['\u200B', '\u3164 \u202E', '\u0085'])('제목이 %j 뿐이면 빈 제목', (title) => {
+    expect(errorsOf(createWishlistInputSchema, { title })).toEqual([
+      { path: 'title', code: 'too_small' },
+    ])
+  })
+
+  it('길이는 지운 뒤에 센다', () => {
+    const title = '가'.repeat(WISHLIST_TEXT_MAX.title)
+    expect(z.parse(createWishlistInputSchema, { title: `\u200B${title}\u200B` })).toEqual({ title })
+  })
+
+  it('NUL 이 섞이면 지우지 않고 거부한다(W21)', () => {
+    expect(errorsOf(createWishlistInputSchema, { title: '\u200B컵\u0000' })).toEqual([
+      { path: 'title', code: 'custom' },
+    ])
+  })
+})
