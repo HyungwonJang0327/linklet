@@ -7,7 +7,7 @@ import type { WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import { toDetailDto, toSummaryDto } from './dto-mapper'
-import { assertImageUrlAllowed, loadExisting } from './guards'
+import { assertItemLinksAllowed, loadExisting } from './guards'
 import {
   createWishlistWithinLimit,
   deleteWishlist,
@@ -27,14 +27,14 @@ export async function listMyWishlists(requester: Requester): Promise<WishlistSum
 
 /**
  * 위시리스트를 만든다(F14·F15·F16) — 첫 아이템이 있으면 같이. 공개가 기본이고 카테고리는 비어 있다(W6).
- * 비로그인 → 401 · 이미지 주소 차단 → 400 · 상한(20개) 초과 → 422 `LIMIT_REACHED`(W10)
+ * 비로그인 → 401 · 막힌 링크 → 400 · 상한(20개) 초과 → 422 `LIMIT_REACHED`(W10)
  */
 export async function createWishlist(
   requester: Requester,
   input: CreateWishlistInput,
 ): Promise<WishlistDetailDto> {
   const { userId } = requireUser(requester)
-  assertImageUrlAllowed(input.item?.imageUrl, 'item.imageUrl')
+  if (input.item !== undefined) assertItemLinksAllowed(input.item, 'item.')
 
   const row = await createWishlistWithinLimit(userId, input, MAX_WISHLISTS_PER_USER)
   if (row === null) throw new AppError('LIMIT_REACHED')

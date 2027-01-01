@@ -207,7 +207,7 @@ const paths: ZodOpenApiObject['paths'] = {
         ...errorResponses(
           {
             VALIDATION_FAILED:
-              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`item.imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 또는 저장할 수 없는 첫 아이템 링크(`not_allowed` — 계정 정보가 붙은 `item.productUrl`, 내부망 등의 `item.imageUrl`)',
             UNAUTHENTICATED: '로그인 필요',
             LIMIT_REACHED: '위시리스트 20개 상한(F39)',
           },
@@ -278,7 +278,7 @@ const paths: ZodOpenApiObject['paths'] = {
         ...errorResponses(
           {
             VALIDATION_FAILED:
-              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 또는 저장할 수 없는 링크(`not_allowed` — 계정 정보가 붙은 `productUrl`, 내부망 등의 `imageUrl`)',
             ...WISHLIST_ACCESS_ERRORS,
             LIMIT_REACHED: '위시리스트당 아이템 100개 상한(F39)',
           },
@@ -351,7 +351,7 @@ const paths: ZodOpenApiObject['paths'] = {
         ...errorResponses(
           {
             VALIDATION_FAILED:
-              '본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 저장할 수 없는 링크(`not_allowed` — 계정 정보가 붙은 `productUrl`, 내부망 등의 `imageUrl`)',
             ...ITEM_ACCESS_ERRORS,
           },
           { write: true },

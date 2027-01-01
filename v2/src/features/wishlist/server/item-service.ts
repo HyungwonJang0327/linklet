@@ -13,7 +13,7 @@ import type {
   UpdateItemInput,
 } from '../schema'
 import { toItemDto } from './dto-mapper'
-import { assertImageUrlAllowed, loadExisting } from './guards'
+import { assertItemLinksAllowed, loadExisting } from './guards'
 import {
   createItemWithinLimit,
   deleteItem,
@@ -31,7 +31,7 @@ export const ITEM_SET_CONFLICT_EVENT = 'wishlist.item_set_conflict'
 
 /**
  * 위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만 — 관리자도 남의 것에는 추가하지 못한다(P3).
- * 이미지 주소 차단 → 400 · 상한(100개) 초과 → 422 `LIMIT_REACHED` · 확인과 추가 사이에 지워졌으면 404
+ * 막힌 링크 → 400 · 상한(100개) 초과 → 422 `LIMIT_REACHED` · 확인과 추가 사이에 지워졌으면 404
  */
 export async function addItem(
   requester: Requester,
@@ -39,7 +39,7 @@ export async function addItem(
   input: CreateItemInput,
 ): Promise<ItemDto> {
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
-  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+  assertItemLinksAllowed(input)
 
   const result = await createItemWithinLimit(wishlistId, input, MAX_ITEMS_PER_WISHLIST)
   if (!result.ok) throw new AppError(result.reason === 'limit' ? 'LIMIT_REACHED' : 'NOT_FOUND')
@@ -48,7 +48,7 @@ export async function addItem(
 
 /**
  * 아이템의 보낸 필드만 바꾼다(F21, 받음 표시 포함). 권한은 위시리스트 기준이고 소유자만(P3·P5).
- * 이미지 주소 차단 → 400 · 가격이 없는 아이템에 통화만 → 400(W23) · 확인과 수정 사이에 지워졌으면 404
+ * 막힌 링크 → 400 · 가격이 없는 아이템에 통화만 → 400(W23) · 확인과 수정 사이에 지워졌으면 404
  */
 export async function editItem(
   requester: Requester,
@@ -57,7 +57,7 @@ export async function editItem(
 ): Promise<ItemDto> {
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwner(requester, ownership)
-  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+  assertItemLinksAllowed(input)
 
   const result = await updateItem(id, ownership.wishlistId, input)
   if (result.ok) return toItemDto(result.item)
