@@ -213,6 +213,18 @@ describe.skipIf(!reachable)('item repository — 통합 (로컬 테스트 DB, �
       expect(await touched(wishlistId)).toBe(true)
     })
 
+    it('아이템이 그 위시리스트의 것이 아니면 수정·삭제하지 않는다', async () => {
+      const { cup } = await setup()
+      const another = await setup()
+      expect(await repository.updateItem(cup.id, another.wishlistId, { title: 'x' })).toEqual({
+        ok: false,
+        reason: 'not_found',
+      })
+      expect(await repository.deleteItem(cup.id, another.wishlistId)).toBe(false)
+      expect(await db.wishlistItem.findUnique({ where: { id: cup.id } })).toEqual(cup)
+      expect(await touched(another.wishlistId)).toBe(false)
+    })
+
     it('없는 아이템 — 수정은 not_found, 삭제는 false, 수정 시각 그대로', async () => {
       const { wishlistId } = await setup()
       expect(await repository.updateItem(MISSING_ID, wishlistId, { title: 'x' })).toEqual({

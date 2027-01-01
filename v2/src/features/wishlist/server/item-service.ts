@@ -13,7 +13,7 @@ import type {
   UpdateItemInput,
 } from '../schema'
 import { toItemDto } from './dto-mapper'
-import { assertImageUrlAllowed, loadExisting } from './guards'
+import { assertItemLinksAllowed, loadExisting, requireWriteAllowance } from './guards'
 import {
   createItemWithinLimit,
   deleteItem,
@@ -24,22 +24,23 @@ import {
 } from './item-repository'
 import { findWishlistOwnership } from './repository'
 
-// 아이템 서비스 — 권한은 아이템이 속한 위시리스트 기준으로 판정한다(AUDIT M1). 결정: decisions/wishlist.md, decisions/authorization.md.
+// 아이템 서비스 — 권한은 아이템이 속한 위시리스트 기준으로 판정한다(AUDIT M1). 쓰기는 전부 빈도 제한(W24)부터. 결정: decisions/wishlist.md, decisions/authorization.md.
 
 /** 일괄 삭제 409 의 경고 로그 이벤트(W20) */
 export const ITEM_SET_CONFLICT_EVENT = 'wishlist.item_set_conflict'
 
 /**
  * 위시리스트 맨 앞에 아이템을 추가한다(F19). 소유자만 — 관리자도 남의 것에는 추가하지 못한다(P3).
- * 이미지 주소 차단 → 400 · 상한(100개) 초과 → 422 `LIMIT_REACHED` · 확인과 추가 사이에 지워졌으면 404
+ * 막힌 링크 → 400 · 상한(100개) 초과 → 422 `LIMIT_REACHED` · 확인과 추가 사이에 지워졌으면 404
  */
 export async function addItem(
   requester: Requester,
   wishlistId: string,
   input: CreateItemInput,
 ): Promise<ItemDto> {
+  await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
-  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+  assertItemLinksAllowed(input)
 
   const result = await createItemWithinLimit(wishlistId, input, MAX_ITEMS_PER_WISHLIST)
   if (!result.ok) throw new AppError(result.reason === 'limit' ? 'LIMIT_REACHED' : 'NOT_FOUND')
@@ -48,16 +49,17 @@ export async function addItem(
 
 /**
  * 아이템의 보낸 필드만 바꾼다(F21, 받음 표시 포함). 권한은 위시리스트 기준이고 소유자만(P3·P5).
- * 이미지 주소 차단 → 400 · 가격이 없는 아이템에 통화만 → 400(W23) · 확인과 수정 사이에 지워졌으면 404
+ * 막힌 링크 → 400 · 가격이 없는 아이템에 통화만 → 400(W23) · 확인과 수정 사이에 지워졌으면 404
  */
 export async function editItem(
   requester: Requester,
   id: string,
   input: UpdateItemInput,
 ): Promise<ItemDto> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwner(requester, ownership)
-  assertImageUrlAllowed(input.imageUrl, 'imageUrl')
+  assertItemLinksAllowed(input)
 
   const result = await updateItem(id, ownership.wishlistId, input)
   if (result.ok) return toItemDto(result.item)
@@ -68,6 +70,7 @@ export async function editItem(
 
 /** 아이템 하나를 지운다(F21). 위시리스트 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
 export async function removeItem(requester: Requester, id: string): Promise<void> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwnerOrAdmin(requester, ownership)
   if (!(await deleteItem(id, ownership.wishlistId))) throw new AppError('NOT_FOUND')
@@ -82,6 +85,7 @@ export async function removeItems(
   wishlistId: string,
   input: DeleteItemsInput,
 ): Promise<void> {
+  await requireWriteAllowance(requester)
   const ownership = await loadExisting(requester, wishlistId, findWishlistOwnership)
   const { userId } = requireOwnerOrAdmin(requester, ownership)
 
@@ -107,6 +111,7 @@ export async function changeItemOrder(
   wishlistId: string,
   input: ReorderItemsInput,
 ): Promise<void> {
+  await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
   const result = await reorderItems(wishlistId, input.itemIds)
   if (!result.ok) throw new AppError(result.reason === 'mismatch' ? 'CONFLICT' : 'NOT_FOUND')

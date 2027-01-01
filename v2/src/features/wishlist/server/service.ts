@@ -7,7 +7,7 @@ import type { WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import { toDetailDto, toSummaryDto } from './dto-mapper'
-import { assertImageUrlAllowed, loadExisting } from './guards'
+import { assertItemLinksAllowed, loadExisting, requireWriteAllowance } from './guards'
 import {
   createWishlistWithinLimit,
   deleteWishlist,
@@ -17,7 +17,7 @@ import {
   updateWishlist,
 } from './repository'
 
-// 위시리스트 서비스 — 권한 판정 → 저장소 → DTO. 아이템은 ./item-service. 결정: decisions/wishlist.md, decisions/authorization.md.
+// 위시리스트 서비스 — (쓰기면 빈도 제한 W24) → 권한 판정 → 저장소 → DTO. 아이템은 ./item-service. 결정: decisions/wishlist.md, decisions/authorization.md.
 
 /** 로그인한 사용자 본인의 위시리스트 전부(F13) — 최근 수정순. 비로그인 → 401. 관리자도 자기 것만 본다 */
 export async function listMyWishlists(requester: Requester): Promise<WishlistSummaryDto[]> {
@@ -27,14 +27,14 @@ export async function listMyWishlists(requester: Requester): Promise<WishlistSum
 
 /**
  * 위시리스트를 만든다(F14·F15·F16) — 첫 아이템이 있으면 같이. 공개가 기본이고 카테고리는 비어 있다(W6).
- * 비로그인 → 401 · 이미지 주소 차단 → 400 · 상한(20개) 초과 → 422 `LIMIT_REACHED`(W10)
+ * 비로그인 → 401 · 막힌 링크 → 400 · 상한(20개) 초과 → 422 `LIMIT_REACHED`(W10)
  */
 export async function createWishlist(
   requester: Requester,
   input: CreateWishlistInput,
 ): Promise<WishlistDetailDto> {
-  const { userId } = requireUser(requester)
-  assertImageUrlAllowed(input.item?.imageUrl, 'item.imageUrl')
+  const { userId } = await requireWriteAllowance(requester)
+  if (input.item !== undefined) assertItemLinksAllowed(input.item, 'item.')
 
   const row = await createWishlistWithinLimit(userId, input, MAX_WISHLISTS_PER_USER)
   if (row === null) throw new AppError('LIMIT_REACHED')
@@ -54,6 +54,7 @@ export async function updateMyWishlist(
   id: string,
   input: UpdateWishlistInput,
 ): Promise<WishlistDetailDto> {
+  await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, id, findWishlistOwnership))
   const row = await updateWishlist(id, input)
   if (row === null) throw new AppError('NOT_FOUND')
@@ -62,6 +63,7 @@ export async function updateMyWishlist(
 
 /** 위시리스트와 아이템을 지운다(F17). 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
 export async function removeWishlist(requester: Requester, id: string): Promise<void> {
+  await requireWriteAllowance(requester)
   requireOwnerOrAdmin(requester, await loadExisting(requester, id, findWishlistOwnership))
   if (!(await deleteWishlist(id))) throw new AppError('NOT_FOUND')
 }

@@ -194,6 +194,12 @@ describe.skipIf(!reachable)('item service — 통합 (로컬 테스트 DB, 미�
       })
 
       it.each([
+        [
+          '계정 정보가 붙은 상품 링크',
+          { productUrl: 'https://www.coupang.com@evil.example/' },
+          'productUrl',
+          'not_allowed',
+        ],
         ['막힌 이미지 주소', { imageUrl: 'http://127.0.0.1/a.png' }, 'imageUrl', 'not_allowed'],
         ['가격 없는 아이템에 통화만', { currency: 'KRW' }, 'currency', 'custom'],
       ])('%s — VALIDATION_FAILED, 그대로', async (_name, input, path, code) => {

@@ -128,6 +128,28 @@ describe.skipIf(!reachable)('wishlist service — 통합 (로컬 테스트 DB, �
       })
     })
 
+    it('첫 아이템 상품 링크에 계정 정보가 있으면 거부하고 만들지 않는다(W25)', async () => {
+      const item = {
+        title: '컵',
+        description: null,
+        productUrl: 'https://www.coupang.com@evil.example/',
+        imageUrl: null,
+        siteName: null,
+        price: null,
+        currency: null,
+      }
+      await expect(
+        service.createWishlist(
+          { kind: 'user', userId: ownerId, role: 'user' },
+          { title: 'x', item },
+        ),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: [{ path: 'item.productUrl', code: 'not_allowed' }],
+      })
+      expect(await db.wishlist.count()).toBe(0)
+    })
+
     it.each([
       'http://127.0.0.1/a.png',
       'http://169.254.169.254/latest/meta-data/',

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 
-import { maxCodePoints, noNullChar, storedHttpUrl } from '@/shared/lib/validation'
+import { maxCodePoints, noNullChar, storedHttpUrl, stripInvisible } from '@/shared/lib/validation'
 
 import { MAX_ITEMS_PER_WISHLIST } from './limits'
 
@@ -22,28 +22,30 @@ export const ITEM_TEXT_MAX = {
 
 // JSON Schema 로 표현되지 않는 규칙(코드 포인트 길이·http(s) 만)은 설명으로 명세서에 남긴다(decisions/api-spec.md)
 
-/** 필수 텍스트 — 앞뒤 공백을 지운 뒤 1자 이상 */
+/** 필수 텍스트 — 보이지 않는 문자(W26)와 앞뒤 공백을 지운 뒤 1자 이상 */
 const requiredText = (max: number) =>
   z
     .string()
     .check(
+      stripInvisible,
       z.trim(),
       z.minLength(1),
       maxCodePoints(max),
       noNullChar,
-      z.meta({ description: `1~${max}자(코드 포인트), 앞뒤 공백 제거` }),
+      z.meta({ description: `1~${max}자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거` }),
     )
 
-/** 비울 수 있는 텍스트 — 앞뒤 공백을 지우고, 빈 문자열은 `null` 로 저장한다 */
+/** 비울 수 있는 텍스트 — 보이지 않는 문자(W26)와 앞뒤 공백을 지우고, 빈 문자열은 `null` 로 저장한다 */
 const nullableText = (max: number) =>
   z.nullable(
     z.pipe(
       z.string().check(
+        stripInvisible,
         z.trim(),
         maxCodePoints(max),
         noNullChar,
         z.meta({
-          description: `최대 ${max}자(코드 포인트), 앞뒤 공백 제거. 빈 문자열은 null 로 저장`,
+          description: `최대 ${max}자(코드 포인트), 보이지 않는 문자와 앞뒤 공백 제거. 빈 문자열은 null 로 저장`,
         }),
       ),
       z.transform((text: string) => (text === '' ? null : text)),

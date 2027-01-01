@@ -141,6 +141,11 @@ const ITEM_ACCESS_ERRORS = {
   NOT_FOUND: '없는 아이템, 또는 남의 비공개 위시리스트의 아이템(구분하지 않는다)',
 } satisfies Partial<Record<ErrorCode, string>>
 
+/** 위시리스트·아이템 쓰기 공통(wishlist W24) */
+const WRITE_RATE_LIMIT_ERROR = {
+  RATE_LIMITED: '쓰기 빈도 제한 초과 — 위시리스트·아이템 쓰기를 합쳐 사용자당 60초 120회',
+} satisfies Partial<Record<ErrorCode, string>>
+
 const paths: ZodOpenApiObject['paths'] = {
   '/api/health': {
     get: {
@@ -206,8 +211,9 @@ const paths: ZodOpenApiObject['paths'] = {
         '201': createdResponse('만든 위시리스트', wishlistDetailDtoSchema),
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED:
-              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`item.imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 또는 저장할 수 없는 첫 아이템 링크(`not_allowed` — 계정 정보가 붙은 `item.productUrl`, 내부망 등의 `item.imageUrl`)',
             UNAUTHENTICATED: '로그인 필요',
             LIMIT_REACHED: '위시리스트 20개 상한(F39)',
           },
@@ -243,6 +249,7 @@ const paths: ZodOpenApiObject['paths'] = {
         '200': okResponse('바뀐 위시리스트 상세', wishlistDetailDtoSchema),
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED: '본문 형식 오류, 또는 바꿀 필드가 하나도 없음(`path` 빈 문자열)',
             ...WISHLIST_ACCESS_ERRORS,
           },
@@ -259,7 +266,10 @@ const paths: ZodOpenApiObject['paths'] = {
       ...wishlistIdParams,
       responses: {
         '204': { description: '삭제됨 — 본문 없음' },
-        ...errorResponses(WISHLIST_ACCESS_ERRORS, { write: true }),
+        ...errorResponses(
+          { ...WRITE_RATE_LIMIT_ERROR, ...WISHLIST_ACCESS_ERRORS },
+          { write: true },
+        ),
       },
     },
   },
@@ -277,8 +287,9 @@ const paths: ZodOpenApiObject['paths'] = {
         '201': createdResponse('추가한 아이템', itemDtoSchema),
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED:
-              '본문 형식 오류, 또는 내부망 등 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 또는 저장할 수 없는 링크(`not_allowed` — 계정 정보가 붙은 `productUrl`, 내부망 등의 `imageUrl`)',
             ...WISHLIST_ACCESS_ERRORS,
             LIMIT_REACHED: '위시리스트당 아이템 100개 상한(F39)',
           },
@@ -301,6 +312,7 @@ const paths: ZodOpenApiObject['paths'] = {
         '204': { description: '순서 변경됨 — 본문 없음' },
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED: '`itemIds` 가 비었거나 100개 초과, 중복, UUID 아님',
             ...WISHLIST_ACCESS_ERRORS,
             CONFLICT:
@@ -325,6 +337,7 @@ const paths: ZodOpenApiObject['paths'] = {
         '204': { description: '모두 삭제됨 — 본문 없음' },
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED: '`itemIds` 가 비었거나 100개 초과, 중복, UUID 아님',
             ...WISHLIST_ACCESS_ERRORS,
             CONFLICT:
@@ -350,8 +363,9 @@ const paths: ZodOpenApiObject['paths'] = {
         '200': okResponse('바뀐 아이템', itemDtoSchema),
         ...errorResponses(
           {
+            ...WRITE_RATE_LIMIT_ERROR,
             VALIDATION_FAILED:
-              '본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 차단된 이미지 주소(`imageUrl` · `not_allowed`)',
+              '본문 형식 오류, 바꿀 필드가 하나도 없음(`path` 빈 문자열), 가격 없이 통화만(`currency`), 또는 저장할 수 없는 링크(`not_allowed` — 계정 정보가 붙은 `productUrl`, 내부망 등의 `imageUrl`)',
             ...ITEM_ACCESS_ERRORS,
           },
           { write: true },
@@ -367,7 +381,7 @@ const paths: ZodOpenApiObject['paths'] = {
       ...itemIdParams,
       responses: {
         '204': { description: '삭제됨 — 본문 없음' },
-        ...errorResponses(ITEM_ACCESS_ERRORS, { write: true }),
+        ...errorResponses({ ...WRITE_RATE_LIMIT_ERROR, ...ITEM_ACCESS_ERRORS }, { write: true }),
       },
     },
   },

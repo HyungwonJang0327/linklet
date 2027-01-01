@@ -82,12 +82,29 @@ describe.skipIf(!reachable)(
         'productUrl',
         'invalid_format',
       ],
+      [
+        '계정 정보가 붙은 상품 링크',
+        { productUrl: 'https://www.coupang.com@evil.example/' },
+        'productUrl',
+        'not_allowed',
+      ],
       ['내부 주소 이미지', { imageUrl: 'http://localhost/a.png' }, 'imageUrl', 'not_allowed'],
       ['가격 없이 통화만', { currency: 'KRW' }, 'currency', 'custom'],
     ])('%s — 400, 추가되지 않는다', async (_name, over, path, code) => {
       const res = await post(id, { title: '컵', productUrl: 'https://shop.example.com/', ...over })
       expect(res.status).toBe(400)
       expect((await res.json()).error.details).toEqual([{ path, code }])
+      expect(await db.wishlistItem.count()).toBe(0)
+    })
+
+    it('쓰기 한도를 넘으면 429 + Retry-After(W24)', async () => {
+      await db.requestRateLimit.create({
+        data: { key: `wishlist-write:${userId}`, windowStart: new Date(), count: 120 },
+      })
+      const res = await post(id, { title: '컵', productUrl: 'https://shop.example.com/' })
+      expect(res.status).toBe(429)
+      expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect((await res.json()).error.code).toBe('RATE_LIMITED')
       expect(await db.wishlistItem.count()).toBe(0)
     })
 
