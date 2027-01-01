@@ -288,6 +288,21 @@ describe.skipIf(!reachable)('권한 행렬 — 통합 (로컬 테스트 DB, 미�
     })
   })
 
+  // 함정 3(AUDIT H3) — 소유자·타인·관리자 누구에게 가는 본문이든 사용자 정보가 없다
+  it.each(Object.keys(MATRIX))('%s — 성공·실패 응답에 개인정보가 없다', async (name) => {
+    const PRIVATE_KEYS = ['user', 'userId', 'owner', 'email', 'name', 'image', 'role', 'session']
+    const keysOf = (value: unknown): string[] =>
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([key, child]) => [key, ...keysOf(child)])
+        : []
+    for (const as of [cookies.other, cookies.admin, cookies.owner]) {
+      const text = await (await call(name, as, await makeTarget(ownerId, true))).text()
+      const keys = text === '' ? [] : keysOf(JSON.parse(text))
+      expect(keys.filter((key) => PRIVATE_KEYS.includes(key))).toEqual([])
+      for (const value of [ownerId, '이름-', '@example.test']) expect(text).not.toContain(value)
+    }
+  })
+
   it('목록은 본인 것만 — 관리자도 남의 것이 섞이지 않는다', async () => {
     const target = await makeTarget(ownerId, true)
     for (const [as, count] of [
