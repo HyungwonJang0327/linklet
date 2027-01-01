@@ -1,4 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { E2E_BETTER_AUTH_SECRET } from './e2e/helpers/e2e-env'
 import { testDatabaseUrl } from './prisma/lib/test-db-url.mts'
@@ -41,6 +43,22 @@ const E2E_SERVER_ENV: Record<string, string> = {
   // Sentry 끔 — `next build`·`next start` 는 .env.local 을 스스로 읽으므로 로컬에 DSN 이 있으면 E2E 의 의도적 렌더 에러가
   // 진짜 프로젝트로 전송된다(2026-11-23 실측). 빈 값은 env 모듈이 undefined 로 바꾸고 SDK 는 DSN 없이 아무것도 보내지 않는다
   NEXT_PUBLIC_SENTRY_DSN: '',
+  // 나머지 외부 서비스 키도 같은 이유로 비운다 — 소스맵 업로드(Sentry 토큰)·이미지 저장소(R2)·GA 가 E2E 에 섞이지 않게(testing.md T13)
+  SENTRY_AUTH_TOKEN: '',
+  NEXT_PUBLIC_GA_MEASUREMENT_ID: '',
+  R2_ACCOUNT_ID: '',
+  R2_ACCESS_KEY_ID: '',
+  R2_SECRET_ACCESS_KEY: '',
+  R2_BUCKET: '',
+  R2_PUBLIC_BASE_URL: '',
+}
+
+// .env.example 에 키를 추가하고 여기에 빠뜨리면 로컬 .env.local 의 진짜 값이 E2E 서버에 들어간다 — 실행 전에 실패시킨다
+const missingKeys = [
+  ...readFileSync(join(__dirname, '.env.example'), 'utf8').matchAll(/^([A-Za-z_]\w*)=/gm),
+].flatMap(([, key]) => (key !== undefined && !(key in E2E_SERVER_ENV) ? [key] : []))
+if (missingKeys.length > 0) {
+  throw new Error(`E2E_SERVER_ENV (playwright.config.ts) must set: ${missingKeys.join(', ')}`)
 }
 
 export default defineConfig({
