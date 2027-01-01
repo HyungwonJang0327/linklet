@@ -102,7 +102,7 @@ export function updateItem(
   return db.$transaction(async (tx): Promise<UpdateItemResult> => {
     const locked = await lockWishlist(tx, wishlistId)
     const current = locked
-      ? await tx.wishlistItem.findUnique({ where: { id }, select: { price: true } })
+      ? await tx.wishlistItem.findUnique({ where: { id, wishlistId }, select: { price: true } })
       : null
     if (current === null) return { ok: false, reason: 'not_found' }
     if (typeof input.currency === 'string' && input.price === undefined && current.price === null) {
@@ -110,7 +110,7 @@ export function updateItem(
     }
 
     const item = await tx.wishlistItem.update({
-      where: { id },
+      where: { id, wishlistId },
       data: input.price === null ? { ...input, currency: null } : input,
       select: ITEM_SELECT,
     })
