@@ -11,14 +11,16 @@ import { emptyToUndefined, failInvalidEnv } from './env-failure'
 //
 // 필수 시점:
 //   - 지금: NODE_ENV · NEXT_PUBLIC_APP_URL · DATABASE_URL · DATABASE_URL_UNPOOLED(Phase 1) · BETTER_AUTH_SECRET · GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET(F08)
-//   - 해당 기능 이식 때 `z.optional(...)` 을 벗겨 필수로 바꾼다: F20(R2) · F26(GA)
+//   - 해당 기능 이식 때 `z.optional(...)` 을 벗겨 필수로 바꾼다: F26(GA)
+//   - R2(F20) 는 배포된 앱에서만 필수 — CI·E2E 는 저장소 없이 부팅한다. 일부만 있으면 어디서든 실패(아래 규칙)
 //   - Sentry 는 계속 optional(error-handling E5, 2026-11-23): DSN 없으면 SDK 가 조용히 꺼져 CI·E2E·로컬이 더미 DSN 없이 같은 코드
 // 형식: URL 은 z.url(프로토콜 제한), 시크릿류는 "비어 있지 않음"까지만 (길이·엔트로피 검사 없음).
 // 값은 검증만 하고 어디에도 출력하지 않는다 — 실패 출력은 키 이름·issue code 만 (env-failure.ts).
 
-/** `.env.example` 의 키 목록과 같아야 한다 (env.test.ts 가 확인). NODE_ENV 는 Next 가 설정하므로 example 에 없다 */
+/** `.env.example` 의 키 목록과 같아야 한다 (env.test.ts 가 확인). NODE_ENV 는 Next 가, VERCEL_ENV 는 Vercel 이 설정하므로 example 에 없다 */
 export const SERVER_ENV_KEYS = [
   'NODE_ENV',
+  'VERCEL_ENV',
   'NEXT_PUBLIC_APP_URL',
   'DATABASE_URL',
   'DATABASE_URL_UNPOOLED',
@@ -38,6 +40,14 @@ export const SERVER_ENV_KEYS = [
 
 type ServerEnvKey = (typeof SERVER_ENV_KEYS)[number]
 
+const R2_KEYS = [
+  'R2_ACCOUNT_ID',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
+  'R2_BUCKET',
+  'R2_PUBLIC_BASE_URL',
+] as const satisfies readonly ServerEnvKey[]
+
 const nonEmpty = z.string().check(z.minLength(1))
 const httpUrl = z.url({ protocol: /^https?$/ })
 /** postgresql:// 또는 postgres:// 접속 문자열 — 형식만 본다. 연결은 server/db.ts(F02) */
@@ -45,6 +55,8 @@ const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ })
 
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']),
+  /** Vercel 이 넣는 배포 종류. Vercel 밖에서는 없다. 이미지 저장 폴더를 나눈다(image-upload I7) */
+  VERCEL_ENV: z.optional(z.enum(['production', 'preview', 'development'])),
   /** 자기 호출·외부에 알리는 앱 URL. 로컬 포트 하드코딩 금지 (2026-11-10 기준선: 기존 앱은 localhost:3000 고정) */
   NEXT_PUBLIC_APP_URL: httpUrl,
   /** 런타임(pooled) — decisions/db-migration.md */
@@ -59,8 +71,9 @@ const serverEnvSchema = z.object({
   GOOGLE_CLIENT_ID: nonEmpty,
   GOOGLE_CLIENT_SECRET: nonEmpty,
 
-  // F20 이미지 업로드(R2) 이식 때 필수로
-  R2_ACCOUNT_ID: z.optional(nonEmpty),
+  // 이미지 저장소(F20, server/storage.ts) — 배포된 앱에서 필수, 일부만 있으면 실패(R2_KEYS 규칙)
+  /** 32자리 계정 ID 만 — 주소 전체(`https://….r2.cloudflarestorage.com`)를 넣는 실수를 부팅 때 잡는다 */
+  R2_ACCOUNT_ID: z.optional(z.string().check(z.regex(/^[0-9a-f]{32}$/))),
   R2_ACCESS_KEY_ID: z.optional(nonEmpty),
   R2_SECRET_ACCESS_KEY: z.optional(nonEmpty),
   R2_BUCKET: z.optional(nonEmpty),
@@ -102,8 +115,17 @@ function isDeployedProduction(data: { NODE_ENV: string; NEXT_PUBLIC_APP_URL: str
  *   Better Auth 는 baseURL 이 https 일 때만 Secure 쿠키를 쓰고, 공유 링크·이미지 URL 이 http 면 혼합 콘텐츠다
  * - 진짜 운영(비로컬 호스트)이면 E2E 전용 스위치 LINKLET_E2E 는 없어야 한다(security-reviewer 2026-11-28 Low 3)
  * - 진짜 운영이면 BETTER_AUTH_SECRET 이 공개 리포의 더미 값(dummy-secrets.ts)이면 안 된다 — 서명 쿠키 위조 가능(Low 4)
+ * - 진짜 운영이면 R2 설정이 있어야 한다(F20). 환경과 상관없이 R2 키는 전부 있거나 전부 없어야 한다 — 빠진 키 이름을 알려준다
  */
 const serverEnvSchemaWithRules = serverEnvSchema.check(
+  ...R2_KEYS.map((key) =>
+    z.refine<z.output<typeof serverEnvSchema>>(
+      (data) =>
+        data[key] !== undefined ||
+        (!isDeployedProduction(data) && R2_KEYS.every((other) => data[other] === undefined)),
+      { path: [key], error: 'all R2 keys are required together' },
+    ),
+  ),
   z.refine((data) => data.NODE_ENV !== 'production' || isLocalOrHttps(data.NEXT_PUBLIC_APP_URL), {
     path: ['NEXT_PUBLIC_APP_URL'],
     error: 'https required in production',
