@@ -89,7 +89,7 @@
 - [x] (2026-12-13) 결정 — `decisions/wishlist.md` 5건(입력 규칙·생성 요청 모양·상한 경쟁 조건·응답 DTO·아이템 API 모양) (/decide, 사용자)
 - [x] (2026-12-13 — error-handling E7) 결정 — 쓰기 API Origin 검사(security-reviewer L-5)
 - [x] (2027-01-02) 결정 — 화면 의존성(TanStack Query·Radix Dialog·dnd-kit) — `decisions/dependencies.md`
-- [ ] 결정 — 로그인 직후 0개면 생성으로 직행(planning 미결)
+- [x] (2027-01-03) 결정 — 로그인 뒤에는 항상 목록으로(url-design U5)
 - [ ] F13 내 위시리스트 목록 — 4상태 본보기, TanStack Query 도입
 - [ ] F14·F15·F16·F39 생성 흐름(3분), 기본 공개, 카테고리 기본값, 남용 방지 상한
 - [ ] F17 편집·삭제 — `shared/ui` Dialog (Radix — `decisions/dependencies.md` 기록 선행)
