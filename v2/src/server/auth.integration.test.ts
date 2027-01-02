@@ -91,7 +91,7 @@ describe.skipIf(!reachable)('server/auth — 통합 (로컬 테스트 DB, 미기
     expect(session).toBeNull()
   })
 
-  it('impersonation 경로는 404 — 다른 admin 경로는 그대로 라우팅된다 (authorization P8)', async () => {
+  it('impersonation·사용자 삭제 경로는 404 — 다른 admin 경로는 그대로 라우팅된다 (authorization P8·P10)', async () => {
     const { env } = await import('@/shared/config/env')
     const post = (path: string) =>
       auth.handler(
@@ -104,7 +104,8 @@ describe.skipIf(!reachable)('server/auth — 통합 (로컬 테스트 DB, 미기
 
     expect((await post('/admin/impersonate-user')).status).toBe(404)
     expect((await post('/admin/stop-impersonating')).status).toBe(404)
-    // 끈 것은 두 경로만 — 나머지 admin POST 경로는 라우팅돼 본문 검증(빈 body → 400)까지 간다
+    expect((await post('/admin/remove-user')).status).toBe(404)
+    // 끈 것은 이 경로들만 — 나머지 admin POST 경로는 라우팅돼 본문 검증(빈 body → 400)까지 간다
     expect((await post('/admin/ban-user')).status).toBe(400)
   })
 
