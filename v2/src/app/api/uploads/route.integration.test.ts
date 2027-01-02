@@ -247,6 +247,25 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
       expect(storage.remove).not.toHaveBeenCalled()
     })
 
+    it('정리할 파일이 많을 때 동시에 올려도 전부 성공한다', async () => {
+      for (let round = 0; round < 8; round += 1) {
+        await db.requestRateLimit.deleteMany()
+        await db.imageUpload.deleteMany()
+        await db.imageUpload.createMany({
+          data: Array.from({ length: 100 }, () => ({
+            userId,
+            key: crypto.randomUUID(),
+            contentType: 'image/png',
+            byteSize: 1,
+            createdAt: hoursAgo(25),
+          })),
+        })
+        const responses = await Promise.all(Array.from({ length: 4 }, () => post(pngOf())))
+        expect(responses.map(({ status }) => status)).toEqual([201, 201, 201, 201])
+      }
+      expect(unexpected).not.toHaveBeenCalled()
+    }, 60_000)
+
     it('정리에 실패해도 업로드는 된다', async () => {
       await addRecord(1, { createdAt: hoursAgo(25) })
       storage.remove.mockRejectedValue(new Error('down'))

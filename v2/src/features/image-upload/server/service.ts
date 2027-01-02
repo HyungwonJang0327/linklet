@@ -13,7 +13,7 @@ import type { UploadedImageDto } from '../dto'
 import { detectImageType, IMAGE_EXTENSIONS, type ImageType } from '../image-type'
 import { UPLOAD_ISSUE_CODE, type UploadIssueCode } from '../issue-codes'
 import { MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_USER } from '../limits'
-import { purgeReleasedUploads, releaseUnsavedUploads } from './cleanup'
+import { cleanUpUploads, purgeReleasedUploads } from './cleanup'
 import { readBodyWithin } from './read-body'
 import { markUploadReleased, reserveUpload } from './repository'
 
@@ -73,8 +73,7 @@ export async function uploadImage(
   const key = `${STORAGE_ENVIRONMENT}/items/${randomUUID()}.${IMAGE_EXTENSIONS[type]}`
 
   // 한도를 세기 전에 — 정리된 만큼 자리가 생긴다
-  await releaseUnsavedUploads(userId)
-  await purgeReleasedUploads(userId)
+  await cleanUpUploads(userId)
 
   const record = await reserveUpload(
     userId,
