@@ -25,6 +25,9 @@ export const UPLOAD_RATE_LIMIT: RateLimitRule = { max: 20, windowSeconds: 60 }
 /** 내부 사용자 ID 로만 센다 */
 export const uploadRateLimitKeyOf = (userId: string): string => `image-upload:${userId}`
 
+/** 본문을 받는 시간 상한 — 느리게 보내는 요청이 함수를 오래 붙잡지 못하게. 4MB 를 약 1.7Mbps 로 올리는 시간이다 */
+const BODY_TIMEOUT_MS = 20_000
+
 export type UploadRequest = {
   readonly contentType: string | null
   readonly body: ReadableStream<Uint8Array> | null
@@ -44,7 +47,7 @@ async function readImage({ contentType, body }: UploadRequest) {
   const declaredType = parseImageType(contentType)
   let bytes: Uint8Array | null
   try {
-    bytes = await readBodyWithin(body, MAX_IMAGE_BYTES)
+    bytes = await readBodyWithin(body, MAX_IMAGE_BYTES, BODY_TIMEOUT_MS)
   } catch {
     throw invalid(UPLOAD_ISSUE_CODE.unreadable)
   }
