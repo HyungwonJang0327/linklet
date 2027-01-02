@@ -18,16 +18,26 @@ function r2ConfigOf(source: ServerEnv): R2Config | null {
   return { accountId, accessKeyId, secretAccessKey, bucket, publicBaseUrl }
 }
 
-let storage: ObjectStorage | undefined
+let storage: ObjectStorage | null | undefined
+
+function connect(): ObjectStorage | null {
+  if (storage === undefined) {
+    const config = r2ConfigOf(env)
+    storage = config === null ? null : createR2Storage(config)
+  }
+  return storage
+}
 
 /** 처음 부를 때 연결을 만든다. R2 설정이 없는 환경(CI·E2E)은 부팅은 되고, 저장소를 쓰는 요청만 실패한다 */
 export function getStorage(): ObjectStorage {
-  if (storage === undefined) {
-    const config = r2ConfigOf(env)
-    if (config === null) throw new Error('R2 storage is not configured (R2_* env)')
-    storage = createR2Storage(config)
-  }
-  return storage
+  const connected = connect()
+  if (connected === null) throw new Error('R2 storage is not configured (R2_* env)')
+  return connected
+}
+
+/** 우리 저장소의 공개 주소면 그 키, 아니면 null. 저장소 설정이 없으면 모든 주소가 외부 주소다 */
+export function storageKeyOf(url: string): string | null {
+  return connect()?.keyOf(url) ?? null
 }
 
 /** 저장 키의 첫 폴더(image-upload I7). `NODE_ENV` 는 프리뷰 배포도 production 이라 쓰지 않는다 */

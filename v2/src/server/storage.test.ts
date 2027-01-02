@@ -33,6 +33,15 @@ describe('server/storage (F20)', () => {
     expect(() => getStorage()).toThrow('R2 storage is not configured')
   })
 
+  it('storageKeyOf — 설정이 없으면 모든 주소가 외부 주소다', async () => {
+    const url = 'https://images.example/development/items/a.png'
+    expect((await import('./storage')).storageKeyOf(url)).toBeNull()
+
+    vi.resetModules()
+    for (const [key, value] of Object.entries(R2_ENV)) vi.stubEnv(key, value)
+    expect((await import('./storage')).storageKeyOf(url)).toBe('development/items/a.png')
+  })
+
   it.each([
     ['production', 'production'],
     ['preview', 'preview'],

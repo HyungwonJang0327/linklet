@@ -100,4 +100,21 @@ describe('createR2Storage (F20)', () => {
       expect(storage(base).publicUrl(KEY)).toBe(`https://images.example/${KEY}`)
     },
   )
+
+  it.each([
+    ['그대로', `https://images.example/${KEY}`, KEY],
+    ['쿼리·해시', `https://images.example/${KEY}?v=1#x`, KEY],
+    ['http', `http://images.example/${KEY}`, KEY],
+    ['다른 호스트', `https://shop.example/${KEY}`, null],
+    ['이름이 이어지는 호스트', `https://images.example.evil.example/${KEY}`, null],
+    ['다른 포트', `https://images.example:8443/${KEY}`, null],
+  ])('keyOf — %s', (_name, url, key) => {
+    expect(storage().keyOf(url)).toBe(key)
+  })
+
+  it('keyOf — 공개 주소에 경로가 있으면 그 아래만', () => {
+    const nested = storage('https://cdn.example/images')
+    expect(nested.keyOf(nested.publicUrl(KEY))).toBe(KEY)
+    expect(nested.keyOf(`https://cdn.example/imagesx/${KEY}`)).toBeNull()
+  })
 })
