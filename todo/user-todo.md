@@ -36,7 +36,7 @@
 - [ ] F14·F15 생성 3분 흐름(시안 `create-flow.html`) — 제출 중 중복 실행 막기, 미리보기 실패해도 이름만으로 담기
 - [ ] F16 카테고리 값 → 사전 키 매핑 한 곳(함정 11)
 - [ ] F17 편집·삭제(Dialog — 포커스 가두기·Esc·포커스 복귀) · F19 아이템 추가 · F21 수정·삭제·받음 표시·일괄 삭제(연타 방지·낙관적 업데이트 여부) · F22 순서 변경(드래그 + 키보드)
-- [ ] F20 이미지 업로드 화면 — `POST /api/uploads` 에 파일을 본문 그대로(`Content-Type: image/…`) 보내고, 받은 `url` 을 아이템의 `imageUrl` 로 저장한다. 오류는 `details[].code` 로 구분(I14). 아이템 연결(F20-5) 뒤에 시작. 올리기 전에 canvas 로 다시 그려 4MB 이하로 줄이고 사진의 위치 정보를 지운다(`decisions/image-upload.md`)
+- [ ] F20 이미지 업로드 화면 — `POST /api/uploads` 에 파일을 본문 그대로(`Content-Type: image/…`) 보내고, 받은 `url` 을 아이템의 `imageUrl` 로 저장한다. 실패 문구는 `uploadErrorMessageKey(error)`(`@/features/image-upload`). 파일 선택의 `accept` 는 `IMAGE_EXTENSIONS` 의 키, 크기 안내는 `MAX_IMAGE_BYTES`. 이미지를 빼고 저장하면 파일이 지워져 되돌릴 수 없다. 처음 붙일 때 실제 R2 에 올라가는지 확인. 올리기 전에 canvas 로 다시 그려 4MB 이하로 줄이고 사진의 위치 정보를 지운다(`decisions/image-upload.md`)
 - [ ] (F21 화면) 일괄 삭제의 `409 CONFLICT` — `errors.CONFLICT` 문구로 새로고침 유도, 새로고침 뒤에도 다시 409 면 문의 안내(문의 기능 F30 전에는 문구만). 어떤 아이템이 문제인지는 응답에 없다 — 남의 것인지 드러내지 않기 위해(decisions/wishlist.md W16·W20)
 
 ## 첫 배포 시점
