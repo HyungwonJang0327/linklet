@@ -133,6 +133,16 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
     expect(await db.requestRateLimit.count()).toBe(0)
   })
 
+  it('다른 사이트에서 보낸 요청 — 403, 이미지 본문도 출처를 검사한다 (error-handling E7)', async () => {
+    const request = new NextRequest('http://linklet.test/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'image/png', 'sec-fetch-site': 'cross-site' },
+      body: pngOf(),
+    })
+    expect((await POST(request, { params: Promise.resolve({}) })).status).toBe(403)
+    expect(storage.put).not.toHaveBeenCalled()
+  })
+
   it('60초에 20회까지 — 21번째는 429 + Retry-After, 거절된 파일도 센다', async () => {
     for (let i = 0; i < 20; i += 1) expect((await post('x')).status).toBe(400)
 
