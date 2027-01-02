@@ -77,11 +77,27 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
 }
 
 /**
+ * 남기는 contexts — SDK 가 넣는 실행 환경 정보뿐이다. 그 밖은 지운다.
+ * 예: Node 시스템 에러 통합은 에러의 필드를 통째로 `node_system_error` 에 복사해 접속 호스트(R2 계정 ID 포함)가 나간다
+ */
+const ALLOWED_CONTEXTS = [
+  'app',
+  'browser',
+  'cloud_resource',
+  'culture',
+  'device',
+  'os',
+  'runtime',
+  'trace',
+] as const
+
+/**
  * 에러 이벤트 — beforeSend. 반환값이 null 이면 SDK 가 이벤트를 버린다.
  * - request: url(쿼리 제거)·method 만 남긴다. headers·cookies·data·query_string·env 삭제
  * - user: id 만. 없으면 user 자체를 지운다
  * - exception.values[].value / message: redact
  * - breadcrumbs: scrubBreadcrumb (console 제거)
+ * - contexts: ALLOWED_CONTEXTS 만
  * - extra: 로거는 쓰지 않는다 — 어떤 통합이 넣든 통째로 지운다(중첩 구조라 패턴으로 못 믿는다)
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent | null {
@@ -117,6 +133,15 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent | null {
       out.breadcrumbs = out.breadcrumbs
         .map(scrubBreadcrumb)
         .filter((crumb): crumb is Breadcrumb => crumb !== null)
+    }
+
+    if (out.contexts) {
+      const { contexts } = out
+      out.contexts = Object.fromEntries(
+        ALLOWED_CONTEXTS.flatMap((name) =>
+          contexts[name] === undefined ? [] : [[name, contexts[name]]],
+        ),
+      )
     }
 
     delete out.extra
