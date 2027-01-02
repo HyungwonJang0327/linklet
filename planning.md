@@ -90,7 +90,7 @@
 | 로그 | 예상 못한 실패만, 구조화 로그 + Sentry, 개인정보 금지 | error-handling.md |
 | 정상 응답 | `{ data }` / `{ data, nextCursor }`, 커서, 빈 배열, 204, null 명시, 문자열 id | api-response.md |
 | 위시리스트·아이템 | 제목 1~30자(코드 포인트), 링크 표준 형태 저장, `POST /api/wishlists` 는 `{ title, item? }` 한 트랜잭션 → 201, 상한 20·100 은 부모 행 `FOR UPDATE` 뒤 세기(422), 목록 최근 수정순(아이템 변경도 반영), 일괄 삭제 `POST …/item-deletions`·순서 변경 — 이 위시리스트에 없는 id 가 있으면 409(남의 것인지 드러내지 않음), 일괄 삭제 409 만 경고 로그, 새 아이템 맨 앞 | wishlist.md |
-| 이미지 업로드 (F20) | 브라우저에서 줄여 서버 경유로 R2 에, 4MB·JPEG/PNG/WebP 만(바이트로 판정), 업로드 기록 + 사용자당 200MB, 삭제·교체 때 파일 정리·미저장은 하루 뒤, 쇼핑몰 이미지는 복사하지 않음 | image-upload.md |
+| 이미지 업로드 (F20) | 브라우저에서 줄여 서버 경유로 R2 에, 4MB·JPEG/PNG/WebP 만(바이트로 판정), 촬영 위치 등 부가 정보는 서버가 삭제, 업로드 기록 + 사용자당 200MB, 삭제·교체 때 파일 정리·미저장은 하루 뒤, 쇼핑몰 이미지는 복사하지 않음 | image-upload.md |
 | API 명세서 | Zod(요청 `schema.ts`·응답 `dto.ts`) → zod-openapi 로 OpenAPI 3.1 `v2/openapi.json`(커밋, 스냅숏 테스트로 갱신 누락 차단), `route.ts` ↔ 문서 경로 일치 테스트, 개발 전용 Swagger UI `/dev/api-docs`(운영 404) | api-spec.md |
 | 공유 URL | `/w/{shareId}` — PK와 별도 공유 전용 ID, 재발급 가능 | api-response.md |
 | 입력 검증 | `features/*/schema.ts` Zod 공유, Route Handler에서 파싱 | api-response.md |

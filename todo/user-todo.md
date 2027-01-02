@@ -36,7 +36,7 @@
 - [ ] F14·F15 생성 3분 흐름(시안 `create-flow.html`) — 제출 중 중복 실행 막기, 미리보기 실패해도 이름만으로 담기
 - [ ] F16 카테고리 값 → 사전 키 매핑 한 곳(함정 11)
 - [ ] F17 편집·삭제(Dialog — 포커스 가두기·Esc·포커스 복귀) · F19 아이템 추가 · F21 수정·삭제·받음 표시·일괄 삭제(연타 방지·낙관적 업데이트 여부) · F22 순서 변경(드래그 + 키보드)
-- [ ] F20 이미지 업로드 화면 — `POST /api/uploads` 에 파일을 본문 그대로(`Content-Type: image/…`) 보내고, 받은 `url` 을 아이템의 `imageUrl` 로 저장한다. 실패 문구는 `uploadErrorMessageKey(error)`(`@/features/image-upload`). 파일 선택의 `accept` 는 `IMAGE_EXTENSIONS` 의 키, 크기 안내는 `MAX_IMAGE_BYTES`. 이미지를 빼고 저장하면 파일이 지워져 되돌릴 수 없다. 처음 붙일 때 실제 R2 에 올라가는지 확인. 올리기 전에 canvas 로 다시 그려 4MB 이하로 줄이고 사진의 위치 정보를 지운다(`decisions/image-upload.md`)
+- [ ] F20 이미지 업로드 화면 — `POST /api/uploads` 에 파일을 본문 그대로(`Content-Type: image/…`) 보내고, 받은 `url` 을 아이템의 `imageUrl` 로 저장한다. 실패 문구는 `uploadErrorMessageKey(error)`(`@/features/image-upload`). 파일 선택의 `accept` 는 `IMAGE_EXTENSIONS` 의 키, 크기 안내는 `MAX_IMAGE_BYTES`. 이미지를 빼고 저장하면 파일이 지워져 되돌릴 수 없다. 처음 붙일 때 실제 R2 에 올라가는지 확인. 올리기 전에 canvas 로 **방향을 적용해** 다시 그리고 4MB 이하로 줄인다(서버가 부가 정보를 지우면서 회전 정보도 사라진다)(`decisions/image-upload.md`)
 - [ ] (F21 화면) 일괄 삭제의 `409 CONFLICT` — `errors.CONFLICT` 문구로 새로고침 유도, 새로고침 뒤에도 다시 409 면 문의 안내(문의 기능 F30 전에는 문구만). 어떤 아이템이 문제인지는 응답에 없다 — 남의 것인지 드러내지 않기 위해(decisions/wishlist.md W16·W20)
 
 ## 첫 배포 시점
@@ -44,6 +44,7 @@
 - [ ] v2용 Neon DB 준비 (기존 프로젝트의 새 브랜치 또는 새 프로젝트) — 무료 한도 확인
 - [ ] Vercel 프리뷰 프로젝트(`v2/` 루트) 여부 결정·생성, Node 24 설정, 환경변수 등록
 - [ ] 운영용 R2 버킷(`linklet-prod`)·전용 키·공개 도메인 — `r2.dev` 는 개발용이라 운영에는 Cloudflare 에 등록한 도메인이 필요하다
+- [ ] 이미지 공개 도메인을 연결하기 전에 메인과 캐시 정책을 정한다 — 지운 사진이 Cloudflare 캐시에 남을 수 있다(image-upload 확장 지점). 도메인은 앱과 다른 호스트로 하고 `X-Content-Type-Options: nosniff` 를 붙인다. Cloudflare 사용량·결제 알림도 켠다
 - [ ] Vercel WAF 레이트 리밋 규칙 1개 (`/api/link-previews`) — 조건 `Request Path Equals`, 키 IP, 수치는 코드 측(사용자별 60 초 20 회)보다 느슨하게 (link-preview R7)
 - [ ] 첫 배포 직후 로그에 `Rate limiting could not determine a client IP` 경고가 없는지 확인 — 있으면 메인에게 알린다(Better Auth IP 헤더 설정 조정, link-preview R8)
 - [ ] 운영 DB 마이그레이션에 `20261212093940_add_rate_limits`(`rate_limits`)·`20261212094450_add_request_rate_limits`(`request_rate_limits` — 없으면 `/api/link-previews` 가 500) 포함 확인 — 없으면 운영에서 `/api/auth/*` 요청이 빈도 제한 조회에서 실패한다. 적용은 사용자가 직접(`prisma migrate deploy`)

@@ -15,6 +15,7 @@
 | P7 | 라우트 보호(F09) | 판정은 **구간 layout 한 곳** — `[locale]/(app)/layout.tsx`(로그인 필요)·`[locale]/admin/layout.tsx`(관리자). `getRequester()`(헤더 → `getSession` → `toRequester`, React `cache`) 로 요청자를 읽고, 비로그인은 `unauthorized()` → `[locale]/unauthorized.tsx` **401 제자리 안내**(로그인 안내 + Google 버튼, `returnTo='current'` 라 로그인 뒤 원래 경로로 돌아온다), 로그인했지만 관리자가 아니면 `forbidden()` → `[locale]/forbidden.tsx` **403**. `experimental.authInterrupts` 플래그(Next 16.3 실험, `unauthorized.md`·`forbidden.md` — root layout 에서는 못 부른다). proxy 는 세션 쿠키를 보지 않는다. 로그인 상태로 `/login` 에 오면 서버 세션 검증 뒤 랜딩으로. 데이터 권한은 서비스가 P2 함수로 따로 본다 (사용자 결정 2026-11-23) |
 | P8 | impersonation 끔 | Better Auth admin 플러그인이 기본 노출하는 `/api/auth/admin/impersonate-user`·`/admin/stop-impersonating` 는 `disabledPaths` 로 **404**(`server/auth.ts`). 관리자가 남의 세션을 발급받으면 `toRequester` 가 그 사용자 본인으로 판정해 P3 가 라이브러리 기본값에 우회되기 때문. 서버 코드 `auth.api.impersonateUser` 는 우리 코드가 부르지 않는다. 통합 테스트가 404 를 고정 (security-reviewer 2026-11-28 Medium, 사용자 결정 2026-11-28) |
 | P9 | 차단은 플러그인 API 로만 | 사용자 차단(F40)은 반드시 `auth.api.banUser`(admin 플러그인) 로 — 플러그인이 그 사용자의 세션을 전부 지운다. DB 에서 `banned` 만 올리면 살아 있는 세션으로 Better Auth 자체 엔드포인트(`update-user`·`link-social` 등)가 계속 동작한다(P4 는 **우리 화면·서비스**만 거른다). `set-role` 은 단일 문자열 `'admin'` 만 — 플러그인은 콤마 목록도 관리자로 보지만 P6 은 정확히 `'admin'` 뿐이라 어긋난다 (security-reviewer 2026-11-28 Low) |
+| P10 | 관리자 사용자 삭제 끔 | Better Auth admin 플러그인의 `/api/auth/admin/remove-user` 는 `disabledPaths` 로 **404**. 사용자 행만 지우면 올린 사진이 R2 에 공개된 채 남는다(image-upload I11). 파일까지 지우는 계정 삭제 기능을 만들 때 그 기능으로 한다 (보안 검토 2027-01-02 L-3, 사용자 승인) |
 
 ## 이유
 
@@ -49,3 +50,4 @@
 - 2026-11-23 최초 작성 (F10)
 - 2026-11-23 P7 라우트 보호 추가 (F09). 사용자 결정: 비로그인은 리다이렉트 대신 **제자리 401**(기각: `/login` 리다이렉트 + proxy 쿠키 확인 — 돌아오기(`?next=`)가 후속으로 남고 만료 쿠키 처리가 두 곳), 비관리자는 **403**(메인이 404 를 추천했으나 사용자 지적 "보통은 403" — `/admin` 경로는 자명해 숨길 이득이 없고 API `requireAdmin` 이 403 이라 화면도 맞춤. 기각: 랜딩 리다이렉트). 레이아웃이 직접 그리면 상태 200 이라 `authInterrupts` 플래그를 켠다
 - 2026-11-28 security-reviewer Phase 2 검토(Critical·High 없음, Medium 1·Low 5·Info 5) 반영 — P8 impersonation 끔(`d4a0330`, 사용자: 추천안 A. 기각: 허용 + toRequester 확장), P9 차단은 플러그인 API 로만(F40 메모), 확장 지점에 배치 규약 주의·서버 세션 `disableRefresh`(`1311716`)
+- 2027-01-02 P10 관리자 사용자 삭제 경로 끔 — F20 보안 검토
