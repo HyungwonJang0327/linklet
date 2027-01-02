@@ -26,11 +26,13 @@
     "db:generate": "prisma generate",
     "db:migrate": "node scripts/db-migrate.mts",
     "db:seed": "prisma db seed",
+    "storage:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-storage.mts",
     "baseline:up": "bash e2e/baseline/run-baseline.sh",
     "baseline:seed": "bash e2e/baseline/seed-baseline.sh",
     "baseline:down": "bash e2e/baseline/stop-baseline.sh"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@sentry/nextjs": "11.16.0",

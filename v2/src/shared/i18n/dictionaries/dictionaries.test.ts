@@ -31,13 +31,14 @@ const FLAT = Object.fromEntries(
 const KO_KEYS = Object.keys(FLAT.ko).sort()
 
 describe('사전 키 집합 (a)', () => {
-  it('ko 의 최상위 그룹은 기반 키(errors·common·metadata) + F06 화면 키(notFound·errorPage) + F08 키(login·auth) + F09 키(unauthorized·forbidden) 다', () => {
+  it('ko 의 최상위 그룹은 기반 키(errors·common·metadata) + F06 화면 키(notFound·errorPage) + F08 키(login·auth) + F09 키(unauthorized·forbidden) + F20 키(imageUpload) 다', () => {
     expect(Object.keys(ko).sort()).toEqual([
       'auth',
       'common',
       'errorPage',
       'errors',
       'forbidden',
+      'imageUpload',
       'login',
       'metadata',
       'notFound',

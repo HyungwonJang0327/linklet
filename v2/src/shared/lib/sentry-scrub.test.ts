@@ -191,6 +191,25 @@ describe('scrubEvent', () => {
     expect(out?.exception?.values?.[0]?.stacktrace?.frames?.[0]?.filename).toBe('app/page.tsx')
   })
 
+  it('contexts 는 실행 환경 정보만 남긴다 — 시스템 에러의 접속 호스트를 보내지 않는다', () => {
+    const scrubbed = scrubEvent({
+      type: undefined,
+      contexts: {
+        runtime: { name: 'node', version: 'v24' },
+        trace: { trace_id: 't', span_id: 's' },
+        node_system_error: {
+          code: 'ENOTFOUND',
+          syscall: 'getaddrinfo',
+          hostname: 'account-id.r2.cloudflarestorage.com',
+        },
+      },
+    })
+    expect(scrubbed?.contexts).toEqual({
+      runtime: { name: 'node', version: 'v24' },
+      trace: { trace_id: 't', span_id: 's' },
+    })
+  })
+
   it('입력 이벤트를 변경하지 않는다', () => {
     const event = errorEvent({ request: { headers: { cookie: 'a=b' } }, extra: { a: 1 } })
     const snapshot = serialized(event)

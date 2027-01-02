@@ -17,6 +17,7 @@ const REQUIRED_KEYS = [
   'GOOGLE_CLIENT_SECRET',
 ] as const
 const OPTIONAL_KEYS = [
+  'VERCEL_ENV',
   'R2_ACCOUNT_ID',
   'R2_ACCESS_KEY_ID',
   'R2_SECRET_ACCESS_KEY',
@@ -38,6 +39,17 @@ function validValues(token: string) {
     BETTER_AUTH_SECRET: `secret-${token}`,
     GOOGLE_CLIENT_ID: `${token}.apps.googleusercontent.example`,
     GOOGLE_CLIENT_SECRET: `gsecret-${token}`,
+  }
+}
+
+/** 배포된 앱(production + 외부 호스트)에는 R2 설정이 필수다(F20) */
+function r2Values(token: string) {
+  return {
+    R2_ACCOUNT_ID: token.replaceAll('-', ''),
+    R2_ACCESS_KEY_ID: `r2-key-${token}`,
+    R2_SECRET_ACCESS_KEY: `r2-secret-${token}`,
+    R2_BUCKET: 'test-bucket',
+    R2_PUBLIC_BASE_URL: 'https://images.example',
   }
 }
 
@@ -87,14 +99,14 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
     stubAll({
       ...validValues(randomUUID()),
       SENTRY_AUTH_TOKEN: '',
-      R2_BUCKET: 'linklet-images',
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: 'G-TEST',
       NEXT_PUBLIC_SENTRY_DSN: 'https://public@o0.ingest.sentry.example/1',
     })
 
     const { env } = await loadEnv()
 
     expect(env.SENTRY_AUTH_TOKEN).toBeUndefined()
-    expect(env.R2_BUCKET).toBe('linklet-images')
+    expect(env.NEXT_PUBLIC_GA_MEASUREMENT_ID).toBe('G-TEST')
     expect(env.NEXT_PUBLIC_SENTRY_DSN).toBe('https://public@o0.ingest.sentry.example/1')
   })
 
@@ -173,6 +185,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       const token = randomUUID()
       stubAll({
         ...validValues(token),
+        ...r2Values(token),
         NODE_ENV: 'production',
         NEXT_PUBLIC_APP_URL: `http://${token}.example`,
       })
@@ -193,12 +206,13 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
     })
 
     it('production + https 는 통과, R2_PUBLIC_BASE_URL·NEXT_PUBLIC_SENTRY_DSN 이 http 면 실패', async () => {
-      stubAll({ ...validValues(randomUUID()), NODE_ENV: 'production' })
+      const deployed = { ...validValues(randomUUID()), ...r2Values(randomUUID()) }
+      stubAll({ ...deployed, NODE_ENV: 'production' })
       expect((await loadEnv()).env.NODE_ENV).toBe('production')
 
       vi.resetModules()
       stubAll({
-        ...validValues(randomUUID()),
+        ...deployed,
         NODE_ENV: 'production',
         R2_PUBLIC_BASE_URL: 'http://cdn.example',
       })
@@ -206,7 +220,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
 
       vi.resetModules()
       stubAll({
-        ...validValues(randomUUID()),
+        ...deployed,
         NODE_ENV: 'production',
         NEXT_PUBLIC_SENTRY_DSN: 'http://public@sentry.example/1',
       })
@@ -215,7 +229,12 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
 
     it('production + 외부 호스트 + LINKLET_E2E=1 → 실패, 키 이름만 (security-reviewer 2026-11-28)', async () => {
       const token = randomUUID()
-      stubAll({ ...validValues(token), NODE_ENV: 'production', LINKLET_E2E: '1' })
+      stubAll({
+        ...validValues(token),
+        ...r2Values(token),
+        NODE_ENV: 'production',
+        LINKLET_E2E: '1',
+      })
 
       await expect(loadEnv()).rejects.toThrow('Invalid environment variables (server): LINKLET_E2E')
       expect(logLines(errorSpy).join('\n')).not.toContain(token)
@@ -235,7 +254,12 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       'production + 외부 호스트 + 공개 더미 시크릿 → 실패, 키 이름만 (security-reviewer 2026-11-28)',
       async (dummy) => {
         const token = randomUUID()
-        stubAll({ ...validValues(token), NODE_ENV: 'production', BETTER_AUTH_SECRET: dummy })
+        stubAll({
+          ...validValues(token),
+          ...r2Values(token),
+          NODE_ENV: 'production',
+          BETTER_AUTH_SECRET: dummy,
+        })
 
         await expect(loadEnv()).rejects.toThrow(
           'Invalid environment variables (server): BETTER_AUTH_SECRET',
@@ -262,6 +286,33 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
         NEXT_PUBLIC_APP_URL: `http://${token}.example`,
       })
       expect((await loadEnv()).env.NEXT_PUBLIC_APP_URL).toBe(`http://${token}.example`)
+    })
+  })
+
+  describe('R2 설정은 전부 있거나 전부 없다 (F20)', () => {
+    it.each(Object.keys(r2Values('')))('%s 하나만 빠지면 그 키 이름으로 실패', async (missing) => {
+      const token = randomUUID()
+      stubAll({ ...validValues(token), ...r2Values(token), [missing]: undefined })
+      await expect(loadEnv()).rejects.toThrow(
+        new Error(`Invalid environment variables (server): ${missing}`),
+      )
+    })
+
+    it('배포된 앱에 R2 설정이 없으면 실패', async () => {
+      stubAll({ ...validValues(randomUUID()), NODE_ENV: 'production' })
+      await expect(loadEnv()).rejects.toThrow('R2_ACCOUNT_ID')
+    })
+
+    it('계정 ID 자리에 주소 전체를 넣으면 실패, 출력에 값 없음', async () => {
+      const token = randomUUID()
+      const accountId = token.replaceAll('-', '')
+      stubAll({
+        ...validValues(randomUUID()),
+        ...r2Values(token),
+        R2_ACCOUNT_ID: `https://${accountId}.r2.cloudflarestorage.com`,
+      })
+      await expect(loadEnv()).rejects.toThrow('R2_ACCOUNT_ID')
+      expect(logLines(errorSpy).join('\n')).not.toContain(accountId)
     })
   })
 
@@ -305,7 +356,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
     expect(message).toContain('DATABASE_URL_UNPOOLED')
   })
 
-  it('.env.example 의 키 목록 == SERVER_ENV_KEYS − NODE_ENV (문서·코드 드리프트 방지)', async () => {
+  it('.env.example 의 키 목록 == SERVER_ENV_KEYS − NODE_ENV·VERCEL_ENV (문서·코드 드리프트 방지)', async () => {
     stubAll(validValues(randomUUID()))
     const { SERVER_ENV_KEYS } = await loadEnv()
 
@@ -315,7 +366,7 @@ describe('서버 환경변수 스키마 (env.ts)', () => {
       .map((line) => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1])
       .filter((key): key is string => key !== undefined)
 
-    const schemaKeys = SERVER_ENV_KEYS.filter((key) => key !== 'NODE_ENV')
+    const schemaKeys = SERVER_ENV_KEYS.filter((key) => key !== 'NODE_ENV' && key !== 'VERCEL_ENV')
     expect([...exampleKeys].sort()).toEqual([...schemaKeys].sort())
   })
 })

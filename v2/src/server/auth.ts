@@ -29,6 +29,8 @@ import { logger } from './logger'
 //     1시간 발급한다. 그 세션은 toRequester 가 그 사용자 본인으로 판정하므로 "관리자는 제재만"(authorization P3)이 라이브러리 기본값에
 //     우회된다 — 끈다(security-reviewer 2026-11-28 Medium 1, 사용자 결정 2026-11-28, authorization P8). HTTP 경로만 막히고
 //     서버 코드의 auth.api.impersonateUser 는 남지만 우리 코드는 호출하지 않는다
+//   - 사용자 삭제 끔(`/admin/remove-user`): 사용자만 지우면 올린 사진이 R2 에 공개된 채 남는다 — 파일까지 지우는 기능을 만들 때 그 기능으로 한다
+//     (authorization P10, image-upload I11)
 //   - 시크릿·클라이언트 ID 는 검증된 env 에서만. 어디에도 출력하지 않는다
 
 const DAY_SECONDS = 60 * 60 * 24
@@ -75,7 +77,7 @@ export const auth = betterAuth({
   },
   rateLimit: AUTH_RATE_LIMIT,
   telemetry: { enabled: false },
-  disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating'],
+  disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating', '/admin/remove-user'],
   logger: {
     disableColors: true,
     level: 'warn',

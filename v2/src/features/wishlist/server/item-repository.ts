@@ -1,9 +1,11 @@
 import 'server-only'
 
+import { lockUploads, releaseUnusedUploads } from '@/features/image-upload/server'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
 import type { CreateItemInput, UpdateItemInput } from '../schema'
+import type { ImageLink } from './guards'
 
 // 아이템 저장소 — FEATURES F19·F21·F22·F39, decisions/wishlist.md. 규칙은 ./repository 와 같다(권한 판정 없음·select 명시·변환 없음).
 
@@ -27,11 +29,35 @@ export type ItemRow = Prisma.WishlistItemGetPayload<{ select: typeof ITEM_SELECT
  * 위시리스트 행을 잠근다. 없으면 false. 아이템을 바꾸는 트랜잭션은 **전부 이것부터** 부른다 —
  * 같은 위시리스트의 변경이 줄을 서고, 잠그는 순서(위시리스트 → 아이템)가 같아 교착이 생기지 않는다
  */
-async function lockWishlist(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+export async function lockWishlist(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
   const locked = await tx.$queryRaw<{ id: string }[]>`
     SELECT "id" FROM "wishlists" WHERE "id" = ${id}::uuid FOR UPDATE
   `
   return locked.length > 0
+}
+
+/** 아이템들이 쓰는 업로드 id — 지우기 전에 읽어 둔다 */
+export async function findLinkedUploadIds(
+  tx: Prisma.TransactionClient,
+  where: Prisma.WishlistItemWhereInput,
+): Promise<string[]> {
+  const rows = await tx.wishlistItem.findMany({
+    where: { ...where, imageUploadId: { not: null } },
+    select: { imageUploadId: true },
+  })
+  return rows.flatMap(({ imageUploadId }) => imageUploadId ?? [])
+}
+
+/** 아이템을 지우고, 쓰지 않게 된 이미지를 지우기로 표시한다. 위시리스트를 잠근 뒤 부른다. 지운 개수 */
+async function deleteItemsAndReleaseImages(
+  tx: Prisma.TransactionClient,
+  where: Prisma.WishlistItemWhereInput,
+): Promise<number> {
+  const uploadIds = await findLinkedUploadIds(tx, where)
+  await lockUploads(tx, uploadIds)
+  const { count } = await tx.wishlistItem.deleteMany({ where })
+  await releaseUnusedUploads(tx, uploadIds)
+  return count
 }
 
 /** 아이템 변경도 위시리스트의 수정 시각을 올린다(W13) — 목록 맨 위로 */
@@ -49,7 +75,7 @@ export type CreateItemResult =
  */
 export function createItemWithinLimit(
   wishlistId: string,
-  input: CreateItemInput,
+  input: CreateItemInput & ImageLink,
   max: number,
 ): Promise<CreateItemResult> {
   return db.$transaction(async (tx): Promise<CreateItemResult> => {
@@ -61,6 +87,7 @@ export function createItemWithinLimit(
       _min: { position: true },
     })
     if (_count >= max) return { ok: false, reason: 'limit' }
+    await lockUploads(tx, [], input.imageUploadId)
 
     const item = await tx.wishlistItem.create({
       data: { ...input, wishlistId, position: (_min.position ?? 1) - 1 },
@@ -97,23 +124,33 @@ export type UpdateItemResult =
 export function updateItem(
   id: string,
   wishlistId: string,
-  input: UpdateItemInput,
+  input: UpdateItemInput & ImageLink,
 ): Promise<UpdateItemResult> {
   return db.$transaction(async (tx): Promise<UpdateItemResult> => {
     const locked = await lockWishlist(tx, wishlistId)
     const current = locked
-      ? await tx.wishlistItem.findUnique({ where: { id, wishlistId }, select: { price: true } })
+      ? await tx.wishlistItem.findUnique({
+          where: { id, wishlistId },
+          select: { price: true, imageUrl: true, imageUploadId: true },
+        })
       : null
     if (current === null) return { ok: false, reason: 'not_found' }
     if (typeof input.currency === 'string' && input.price === undefined && current.price === null) {
       return { ok: false, reason: 'currency_without_price' }
     }
 
+    // 이미지를 바꾸면 이전 파일은 쓰지 않게 된다 — 새것과 이전 것을 함께 잠근다.
+    // 주소가 저장된 값과 같으면 연결을 건드리지 않는다 — 공개 주소 설정이 바뀌어 옛 주소가 외부 주소로 보여도 파일을 잃지 않게
+    const keepsImage = input.imageUrl === undefined || input.imageUrl === current.imageUrl
+    const imageUploadId = keepsImage ? current.imageUploadId : (input.imageUploadId ?? null)
+    const replaced = keepsImage ? null : current.imageUploadId
+    await lockUploads(tx, [replaced], keepsImage ? null : imageUploadId)
     const item = await tx.wishlistItem.update({
       where: { id, wishlistId },
-      data: input.price === null ? { ...input, currency: null } : input,
+      data: { ...input, imageUploadId, ...(input.price === null && { currency: null }) },
       select: ITEM_SELECT,
     })
+    await releaseUnusedUploads(tx, [replaced])
     await touchWishlist(tx, wishlistId)
     return { ok: true, item }
   })
@@ -123,8 +160,7 @@ export function updateItem(
 export function deleteItem(id: string, wishlistId: string): Promise<boolean> {
   return db.$transaction(async (tx) => {
     if (!(await lockWishlist(tx, wishlistId))) return false
-    const { count } = await tx.wishlistItem.deleteMany({ where: { id, wishlistId } })
-    if (count === 0) return false
+    if ((await deleteItemsAndReleaseImages(tx, { id, wishlistId })) === 0) return false
     await touchWishlist(tx, wishlistId)
     return true
   })
@@ -150,7 +186,7 @@ export function deleteItems(
     const mismatchCount = itemIds.length - (await tx.wishlistItem.count({ where }))
     if (mismatchCount > 0) return { ok: false, reason: 'mismatch', mismatchCount }
 
-    await tx.wishlistItem.deleteMany({ where })
+    await deleteItemsAndReleaseImages(tx, where)
     await touchWishlist(tx, wishlistId)
     return { ok: true }
   })

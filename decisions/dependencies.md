@@ -36,8 +36,9 @@
 | parse5 7.3.0 **패치** (`v2/patches/parse5@7.3.0.patch`, `pnpm-workspace.yaml` `patchedDependencies`) | 새 패키지 아님 — cheerio 전이 의존의 토크나이저 속성 이름 중복 검사를 parse5 8.1.1 의 수정(65번째 새 이름부터 Set)으로 바꾼다. ESM·CJS `dist/tokenizer/index.js` 두 파일, 동작 변화 없음(중복은 처음 값). cheerio 가 parse5 ^8.1.1 로 올라가면 패치 삭제 | link-preview H5 보강(⑩) | ✗ | MIT(원본 그대로) | 2026-12-13 |
 | zod-openapi 6.0.3 (dev) | API 명세서(OpenAPI 3.1) 생성 — Zod 스키마로 `createDocument`(api-spec D1). `zod/mini` 스키마로 동작 실측(2026-12-13, README 에는 mini 언급 없음 — 내부가 `zod/v4/core`). 문서 조립 모듈·테스트에서만 import — 앱 런타임·클라이언트 번들에 없음(내부에서 classic `zod/v4` 를 import 하지만 번들 밖). 전이 의존 없음 | api-spec | ✗ | MIT | 2026-12-13 |
 | swagger-ui-dist 5.36.0 (dev) | 개발 전용 `/dev/api-docs` 의 Swagger UI 정적 파일(api-spec D4) — Route Handler 가 허용 목록의 파일(`swagger-ui.css`·`swagger-ui-bundle.js`)만 서빙, 운영 404, CDN 없음. 13.4 MB(설치 크기, 번들 아님) | api-spec | ✗ | Apache-2.0 | 2026-12-13 |
+| @aws-sdk/client-s3 ^3.1200.0 | Cloudflare R2 올리기·지우기(F20) — S3 호환 API. `server/r2-storage.ts` 에서만 import. R2 지원 표에 없는 기본 체크섬은 끈다(`WHEN_REQUIRED`). 설치 4.1 MB, lockfile 패키지 25개 추가. 대안 `aws4fetch`(65 KB)는 2024-08 이후 릴리스가 없어 기준 2 미달 — 레지스트리 확인 2027-01-02 | tech-stack, image-upload | ✗ (server-only) | Apache-2.0 | 2027-01-02 |
 
-설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @aws-sdk/client-s3(F20, R2), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12), parse5-htmlparser2-tree-adapter ^7.1.0(link-preview H5, 2026-12-12)
+설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12), parse5-htmlparser2-tree-adapter ^7.1.0(link-preview H5, 2026-12-12)
 
 로컬 도구(패키지 아님): gitleaks 8.30.1 (brew) — pre-commit 훅. CI는 gitleaks/gitleaks-action@v3 (개인 계정 리포는 라이선스 불필요).
 

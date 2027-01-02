@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { type AuthenticatedRequester, requireUser, type Requester } from '@/features/auth'
+import { findOwnUploadId, UploadUnavailableError } from '@/features/image-upload/server'
 import { postgresRateLimiter } from '@/server/rate-limiter'
 import { AppError, type FieldError } from '@/shared/lib/api-error'
 import type { RateLimitRule } from '@/shared/lib/rate-limit'
@@ -55,6 +56,32 @@ export function assertItemLinksAllowed(
     details.push({ path: `${pathPrefix}imageUrl`, code: URL_NOT_ALLOWED_CODE })
   }
   if (details.length > 0) throw new AppError('VALIDATION_FAILED', details)
+}
+
+/** 저장소에 함께 넘길 이미지 연결. `imageUploadId` 가 없으면 연결을 건드리지 않는다 */
+export type ImageLink = { readonly imageUploadId?: string | null }
+
+/**
+ * 이미지 연결을 확인하고 저장한다(image-upload I15). `imageUrl` 이 우리 저장소의 주소면 본인이 올린 것이어야 하고, 아니면 400 `not_allowed`.
+ * 확인과 저장 사이에 그 파일이 지워지기로 정해진 경우도 같은 400 이다
+ */
+export async function saveWithImageLink<T>(
+  userId: string,
+  imageUrl: string | null | undefined,
+  save: (link: ImageLink) => Promise<T>,
+  pathPrefix = '',
+): Promise<T> {
+  try {
+    if (imageUrl === undefined) return await save({})
+    return await save({
+      imageUploadId: imageUrl === null ? null : await findOwnUploadId(userId, imageUrl),
+    })
+  } catch (error) {
+    if (!(error instanceof UploadUnavailableError)) throw error
+    throw new AppError('VALIDATION_FAILED', [
+      { path: `${pathPrefix}imageUrl`, code: URL_NOT_ALLOWED_CODE },
+    ])
+  }
 }
 
 /**

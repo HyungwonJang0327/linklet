@@ -6,6 +6,7 @@ import {
 } from 'zod-openapi'
 import * as z from 'zod/mini'
 
+import { IMAGE_EXTENSIONS, uploadedImageDtoSchema } from '@/features/image-upload'
 import { linkPreviewDtoSchema, linkPreviewInputSchema } from '@/features/link-preview'
 import {
   createItemInputSchema,
@@ -179,6 +180,41 @@ const paths: ZodOpenApiObject['paths'] = {
             RATE_LIMITED:
               '사용자별 빈도 제한 초과. WAF 가 막으면 본문이 이 형식이 아닐 수 있다(link-preview R6)',
             UPSTREAM_FAILED: '대상 사이트 4xx·5xx·시간 초과·HTML 아님·크기 초과',
+          },
+          { write: true },
+        ),
+      },
+    },
+  },
+  '/api/uploads': {
+    post: {
+      operationId: 'uploadImage',
+      summary: '이미지 업로드',
+      description:
+        '본문이 곧 파일이다(`multipart/form-data` 아님). JPEG·PNG·WebP, 최대 4MB(F20).\n\n' +
+        '순서: 로그인 → 사용자별 빈도 제한(60 초 20 회) → 형식·크기 검사 → 사용자 합계(200MB) → 저장. ' +
+        '촬영 위치 등 사진의 부가 정보는 서버가 지운다. 회전 정보도 지워지므로 화면이 canvas 로 방향을 적용해 다시 그려 보낸다.',
+      tags: ['upload'],
+      ...loginRequired,
+      requestBody: {
+        required: true,
+        content: Object.fromEntries(Object.keys(IMAGE_EXTENSIONS).map((type) => [type, {}])),
+      },
+      responses: {
+        '201': {
+          ...okResponse('올린 이미지', uploadedImageDtoSchema),
+          headers: z.object({
+            Location: z.string().check(z.meta({ description: '올린 이미지의 공개 주소' })),
+          }),
+        },
+        ...errorResponses(
+          {
+            VALIDATION_FAILED:
+              '`details[].code` — `invalid_content_type`(받지 않는 `Content-Type`), `invalid_image`(내용이 그 형식이 아니거나 깨짐), `too_big`(4MB 초과), `unreadable_body`(끝까지 받지 못함)',
+            UNAUTHENTICATED: '로그인 필요',
+            LIMIT_REACHED: '올린 파일의 합계가 200MB 를 넘음',
+            RATE_LIMITED: '사용자별 빈도 제한 초과',
+            UPSTREAM_FAILED: '파일 저장소에 저장하지 못함',
           },
           { write: true },
         ),

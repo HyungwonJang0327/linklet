@@ -129,3 +129,4 @@ type FieldError = { path: string; code: string }   // 검증 실패 시 필드�
 - 2026-12-13 E5 보강 — node:http 나가는 요청 breadcrumb 도 끔(security-reviewer 재검토 L-a 실측, 사용자: 추천대로). 기각 그대로: `beforeBreadcrumb` 에서 http 분류 전부 버림(범위 과다 — 통합 옵션이 나가는 요청만 정확히 끈다)
 - 2026-12-13 클라이언트 전용 코드 `NETWORK`(응답 없음)·`UNKNOWN`(우리 스키마가 아닌 4xx·형식 어긋난 응답)과 비스키마 응답 매핑은 `fetch-client.md` C2·C4 로 정했다 — E1 표에는 넣지 않는다(서버가 내는 코드가 아님). 2026-11-23 항목의 후속
 - 2026-12-13 E7 쓰기 요청 출처 검사 추가 — security-reviewer Phase 3 L-5("Phase 4 첫 쓰기 API 전") 결정 (사용자: 추천대로 — `Sec-Fetch-Site`·`Origin` 검사, 두 헤더 없으면 통과, 요청 host 와 비교). `same-site` 도 거부하는 것은 판정 2(출처가 다르면 거부)와 맞춘 것
+- 2027-01-02 E5 보강 — Sentry 이벤트 `contexts` 는 실행 환경 정보(허용 목록)만 보낸다. Node 시스템 에러 통합이 접속 호스트를 `node_system_error` 에 복사해 R2 계정 ID 가 나가던 것을 F20 보안 검토(M-2)가 재현했다
