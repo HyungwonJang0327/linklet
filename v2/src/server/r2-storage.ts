@@ -23,7 +23,7 @@ export type ObjectStorage = {
   /** 이미 없는 파일이면 아무 일도 하지 않는다 — 정리를 다시 시도해도 안전하다(image-upload I9) */
   remove(key: string): Promise<void>
   publicUrl(key: string): string
-  /** 공개 주소 → 키. 이 저장소의 주소가 아니면 null. 쿼리·해시·http/https 차이는 무시한다 */
+  /** 공개 주소 → 키. 이 저장소의 주소가 아니면 null. 쿼리·해시·포트·http/https·호스트 끝의 점은 무시한다 — 같은 파일을 가리키는 다른 표기로 연결 검사를 피하지 못하게 */
   keyOf(url: string): string | null
 }
 
@@ -82,8 +82,9 @@ export function createR2Storage(config: R2Config): ObjectStorage {
 
     keyOf(url) {
       const base = new URL(`${publicBaseUrl}/`)
-      const { host, pathname } = new URL(url)
-      if (host !== base.host || !pathname.startsWith(base.pathname)) return null
+      const { hostname, pathname } = new URL(url)
+      if (hostname.replace(/\.+$/, '') !== base.hostname || !pathname.startsWith(base.pathname))
+        return null
       return pathname.slice(base.pathname.length)
     },
   }

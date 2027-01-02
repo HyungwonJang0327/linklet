@@ -107,7 +107,8 @@ describe('createR2Storage (F20)', () => {
     ['http', `http://images.example/${KEY}`, KEY],
     ['다른 호스트', `https://shop.example/${KEY}`, null],
     ['이름이 이어지는 호스트', `https://images.example.evil.example/${KEY}`, null],
-    ['다른 포트', `https://images.example:8443/${KEY}`, null],
+    ['끝에 점이 붙은 호스트', `https://images.example./${KEY}`, KEY],
+    ['스킴과 다른 포트', `http://images.example:443/${KEY}`, KEY],
   ])('keyOf — %s', (_name, url, key) => {
     expect(storage().keyOf(url)).toBe(key)
   })
