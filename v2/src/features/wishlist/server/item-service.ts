@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { requireOwner, requireOwnerOrAdmin, type Requester } from '@/features/auth'
+import { purgeReleasedUploads } from '@/features/image-upload/server'
 import { logger } from '@/server/logger'
 import { AppError } from '@/shared/lib/api-error'
 
@@ -13,7 +14,12 @@ import type {
   UpdateItemInput,
 } from '../schema'
 import { toItemDto } from './dto-mapper'
-import { assertItemLinksAllowed, loadExisting, requireWriteAllowance } from './guards'
+import {
+  assertItemLinksAllowed,
+  loadExisting,
+  requireWriteAllowance,
+  saveWithImageLink,
+} from './guards'
 import {
   createItemWithinLimit,
   deleteItem,
@@ -38,11 +44,13 @@ export async function addItem(
   wishlistId: string,
   input: CreateItemInput,
 ): Promise<ItemDto> {
-  await requireWriteAllowance(requester)
+  const { userId } = await requireWriteAllowance(requester)
   requireOwner(requester, await loadExisting(requester, wishlistId, findWishlistOwnership))
   assertItemLinksAllowed(input)
 
-  const result = await createItemWithinLimit(wishlistId, input, MAX_ITEMS_PER_WISHLIST)
+  const result = await saveWithImageLink(userId, input.imageUrl, (link) =>
+    createItemWithinLimit(wishlistId, { ...input, ...link }, MAX_ITEMS_PER_WISHLIST),
+  )
   if (!result.ok) throw new AppError(result.reason === 'limit' ? 'LIMIT_REACHED' : 'NOT_FOUND')
   return toItemDto(result.item)
 }
@@ -61,8 +69,14 @@ export async function editItem(
   requireOwner(requester, ownership)
   assertItemLinksAllowed(input)
 
-  const result = await updateItem(id, ownership.wishlistId, input)
-  if (result.ok) return toItemDto(result.item)
+  const { userId, wishlistId } = ownership
+  const result = await saveWithImageLink(userId, input.imageUrl, (link) =>
+    updateItem(id, wishlistId, { ...input, ...link }),
+  )
+  if (result.ok) {
+    if (input.imageUrl !== undefined) await purgeReleasedUploads(userId)
+    return toItemDto(result.item)
+  }
   if (result.reason === 'not_found') throw new AppError('NOT_FOUND')
   // 스키마의 같은 규칙(W3)과 같은 details — 화면이 한 가지로 처리한다
   throw new AppError('VALIDATION_FAILED', [{ path: 'currency', code: 'custom' }])
@@ -74,6 +88,7 @@ export async function removeItem(requester: Requester, id: string): Promise<void
   const ownership = await loadExisting(requester, id, findItemOwnership)
   requireOwnerOrAdmin(requester, ownership)
   if (!(await deleteItem(id, ownership.wishlistId))) throw new AppError('NOT_FOUND')
+  await purgeReleasedUploads(ownership.userId)
 }
 
 /**
@@ -90,7 +105,7 @@ export async function removeItems(
   const { userId } = requireOwnerOrAdmin(requester, ownership)
 
   const result = await deleteItems(wishlistId, input.itemIds)
-  if (result.ok) return
+  if (result.ok) return purgeReleasedUploads(ownership.userId)
   if (result.reason === 'not_found') throw new AppError('NOT_FOUND')
   // 예상된 실패지만 문의 대응·조작 반복 확인용으로 남긴다(W20). itemIds 는 요청 본문이라 개수만
   logger.warn(ITEM_SET_CONFLICT_EVENT, {

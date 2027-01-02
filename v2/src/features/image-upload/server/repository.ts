@@ -34,8 +34,3 @@ export function reserveUpload(
 export async function markUploadReleased(id: string): Promise<void> {
   await db.imageUpload.updateMany({ where: { id }, data: { releasedAt: new Date() } })
 }
-
-/** 파일을 지운 뒤에만 부른다(I9) */
-export async function deleteUploadRecord(id: string): Promise<void> {
-  await db.imageUpload.deleteMany({ where: { id } })
-}

@@ -13,8 +13,9 @@ import type { UploadedImageDto } from '../dto'
 import { detectImageType, IMAGE_EXTENSIONS, type ImageType } from '../image-type'
 import { UPLOAD_ISSUE_CODE, type UploadIssueCode } from '../issue-codes'
 import { MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_USER } from '../limits'
+import { purgeReleasedUploads, releaseUnsavedUploads } from './cleanup'
 import { readBodyWithin } from './read-body'
-import { deleteUploadRecord, markUploadReleased, reserveUpload } from './repository'
+import { markUploadReleased, reserveUpload } from './repository'
 
 // 이미지 업로드 서비스 — 결정: decisions/image-upload.md.
 
@@ -71,6 +72,10 @@ export async function uploadImage(
   // 공개 주소라 짐작할 수 없어야 한다 — 만든 시각이 드러나는 v7 이 아니라 v4(I7)
   const key = `${STORAGE_ENVIRONMENT}/items/${randomUUID()}.${IMAGE_EXTENSIONS[type]}`
 
+  // 한도를 세기 전에 — 정리된 만큼 자리가 생긴다
+  await releaseUnsavedUploads(userId)
+  await purgeReleasedUploads(userId)
+
   const record = await reserveUpload(
     userId,
     { key, contentType: type, byteSize: bytes.byteLength },
@@ -82,22 +87,10 @@ export async function uploadImage(
     await storage.put(key, bytes, type)
   } catch (error) {
     logger.unexpected(error, { route: '/api/uploads', method: 'POST' })
-    await discardUpload(record.id, key)
+    // 시간 초과로 끝났으면 파일은 올라가 있을 수 있다 — 기록만 지우지 않고 파일부터 지운다(I9)
+    await markUploadReleased(record.id)
+    await purgeReleasedUploads(userId)
     throw new AppError('UPSTREAM_FAILED')
   }
   return { url: storage.publicUrl(key) }
-}
-
-/**
- * 기록과 파일을 지운다 — 표시 → 파일 → 행(I9). 올리기가 시간 초과로 끝났으면 파일은 올라가 있을 수 있다.
- * 실패해도 던지지 않는다. 표시된 행이 남아 다음 정리가 이어서 한다
- */
-async function discardUpload(id: string, key: string): Promise<void> {
-  try {
-    await markUploadReleased(id)
-    await getStorage().remove(key)
-    await deleteUploadRecord(id)
-  } catch (error) {
-    logger.unexpected(error, { route: '/api/uploads', method: 'POST' })
-  }
 }

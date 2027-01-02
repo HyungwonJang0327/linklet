@@ -70,9 +70,9 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
 
   const errorOf = async (response: Response) => (await response.json()).error
 
-  const addRecord = (byteSize: number, releasedAt: Date | null = null) =>
+  const addRecord = (byteSize: number, dates: { releasedAt?: Date; createdAt?: Date } = {}) =>
     db.imageUpload.create({
-      data: { userId, key: crypto.randomUUID(), contentType: 'image/png', byteSize, releasedAt },
+      data: { userId, key: crypto.randomUUID(), contentType: 'image/png', byteSize, ...dates },
     })
 
   beforeAll(async () => {
@@ -189,9 +189,11 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
       expect((await post(pngOf(20))).status).toBe(201)
     })
 
-    it('지우기로 했지만 아직 남은 파일도 센다', async () => {
-      await addRecord(MAX_IMAGE_BYTES_PER_USER, new Date())
+    it('지우기로 한 파일은 먼저 지워 자리를 만들고, 지우지 못했으면 계속 센다', async () => {
+      await addRecord(MAX_IMAGE_BYTES_PER_USER, { releasedAt: new Date() })
+      storage.remove.mockRejectedValueOnce(new Error('down'))
       expect((await post(pngOf())).status).toBe(422)
+      expect((await post(pngOf())).status).toBe(201)
     })
 
     it('다른 사용자의 파일은 세지 않는다', async () => {
@@ -208,6 +210,50 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
       )
       expect(statuses.filter((status) => status === 201)).toHaveLength(2)
       expect(statuses.filter((status) => status === 422)).toHaveLength(6)
+    })
+  })
+
+  describe('저장하지 않은 파일 정리 (I3)', () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000)
+
+    it('하루가 지났고 아이템이 쓰지 않는 것만 지운다', async () => {
+      const unsaved = await addRecord(1, { createdAt: hoursAgo(25) })
+      const recent = await addRecord(1, { createdAt: hoursAgo(23) })
+      const used = await addRecord(1, { createdAt: hoursAgo(25) })
+      await db.wishlist.create({
+        data: {
+          userId,
+          title: 'w',
+          items: {
+            create: { title: 'i', productUrl: 'https://example.com/', imageUploadId: used.id },
+          },
+        },
+      })
+
+      expect((await post(pngOf())).status).toBe(201)
+
+      expect(storage.remove).toHaveBeenCalledExactlyOnceWith(unsaved.key)
+      const keys = (await db.imageUpload.findMany()).map(({ key }) => key)
+      expect(keys).toEqual(expect.arrayContaining([recent.key, used.key]))
+      expect(keys).toHaveLength(3)
+    })
+
+    it('다른 사용자의 파일은 건드리지 않는다', async () => {
+      await addRecord(1, { createdAt: hoursAgo(25) })
+      const other = await db.user.create({ data: { name: 'other', email: 'other@example.test' } })
+      getRequester.mockResolvedValue({ kind: 'user', userId: other.id, role: 'user' })
+
+      expect((await post(pngOf())).status).toBe(201)
+      expect(storage.remove).not.toHaveBeenCalled()
+    })
+
+    it('정리에 실패해도 업로드는 된다', async () => {
+      await addRecord(1, { createdAt: hoursAgo(25) })
+      storage.remove.mockRejectedValue(new Error('down'))
+
+      expect((await post(pngOf())).status).toBe(201)
+      expect(unexpected).toHaveBeenCalledOnce()
+      expect(await db.imageUpload.count({ where: { releasedAt: { not: null } } })).toBe(1)
     })
   })
 

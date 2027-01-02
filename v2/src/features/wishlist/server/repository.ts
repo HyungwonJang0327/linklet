@@ -1,10 +1,12 @@
 import 'server-only'
 
+import { lockUploads, releaseUnusedUploads } from '@/features/image-upload/server'
 import type { Prisma } from '@/generated/prisma/client'
 import { db } from '@/server/db'
 
 import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
-import { ITEM_SELECT } from './item-repository'
+import type { ImageLink } from './guards'
+import { findLinkedUploadIds, ITEM_SELECT, lockWishlist } from './item-repository'
 
 // 위시리스트 저장소 — FEATURES F13~F17·F39, decisions/wishlist.md. 아이템은 ./item-repository. DB 접근만 하고 권한은 판정하지 않는다(서비스가 한다 — architecture A3).
 // - select 를 명시한다. `user` 관계는 붙이지 않는다(CLAUDE.md 함정 3). `userId` 는 서비스의 소유자 판정용이고 DTO 로 내보내지 않는다
@@ -66,13 +68,14 @@ export function findWishlistOwnership(
  */
 export function createWishlistWithinLimit(
   userId: string,
-  { title, item }: CreateWishlistInput,
+  { title, item }: CreateWishlistInput & { item?: ImageLink },
   max: number,
 ): Promise<WishlistDetailRow | null> {
   return db.$transaction(async (tx) => {
     // 잠금을 얻은 다음 문장에서 세야 먼저 커밋된 생성이 보인다(READ COMMITTED 는 문장마다 새 스냅숏)
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE`
     if ((await tx.wishlist.count({ where: { userId } })) >= max) return null
+    await lockUploads(tx, [], item?.imageUploadId)
     return tx.wishlist.create({
       data: { userId, title, ...(item !== undefined && { items: { create: item } }) },
       select: DETAIL_SELECT,
@@ -92,8 +95,14 @@ export async function updateWishlist(
   return count === 0 ? null : findWishlistDetail(id)
 }
 
-/** 위시리스트와 아이템(FK cascade)을 지운다. 이미 없으면 false */
-export async function deleteWishlist(id: string): Promise<boolean> {
-  const { count } = await db.wishlist.deleteMany({ where: { id } })
-  return count > 0
+/** 위시리스트와 아이템(FK cascade)을 지우고, 쓰지 않게 된 이미지를 지우기로 표시한다. 이미 없으면 false */
+export function deleteWishlist(id: string): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    if (!(await lockWishlist(tx, id))) return false
+    const uploadIds = await findLinkedUploadIds(tx, { wishlistId: id })
+    await lockUploads(tx, uploadIds)
+    await tx.wishlist.delete({ where: { id }, select: { id: true } })
+    await releaseUnusedUploads(tx, uploadIds)
+    return true
+  })
 }

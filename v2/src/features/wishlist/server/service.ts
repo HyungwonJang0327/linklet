@@ -1,13 +1,19 @@
 import 'server-only'
 
 import { requireOwner, requireOwnerOrAdmin, requireUser, type Requester } from '@/features/auth'
+import { purgeReleasedUploads } from '@/features/image-upload/server'
 import { AppError } from '@/shared/lib/api-error'
 
 import type { WishlistDetailDto, WishlistSummaryDto } from '../dto'
 import { MAX_WISHLISTS_PER_USER } from '../limits'
 import type { CreateWishlistInput, UpdateWishlistInput } from '../schema'
 import { toDetailDto, toSummaryDto } from './dto-mapper'
-import { assertItemLinksAllowed, loadExisting, requireWriteAllowance } from './guards'
+import {
+  assertItemLinksAllowed,
+  loadExisting,
+  requireWriteAllowance,
+  saveWithImageLink,
+} from './guards'
 import {
   createWishlistWithinLimit,
   deleteWishlist,
@@ -34,9 +40,20 @@ export async function createWishlist(
   input: CreateWishlistInput,
 ): Promise<WishlistDetailDto> {
   const { userId } = await requireWriteAllowance(requester)
-  if (input.item !== undefined) assertItemLinksAllowed(input.item, 'item.')
+  const { title, item } = input
+  if (item !== undefined) assertItemLinksAllowed(item, 'item.')
 
-  const row = await createWishlistWithinLimit(userId, input, MAX_WISHLISTS_PER_USER)
+  const row = await saveWithImageLink(
+    userId,
+    item?.imageUrl,
+    (link) =>
+      createWishlistWithinLimit(
+        userId,
+        { title, item: item && { ...item, ...link } },
+        MAX_WISHLISTS_PER_USER,
+      ),
+    'item.',
+  )
   if (row === null) throw new AppError('LIMIT_REACHED')
   return toDetailDto(row)
 }
@@ -64,6 +81,8 @@ export async function updateMyWishlist(
 /** 위시리스트와 아이템을 지운다(F17). 소유자, 또는 제재하는 관리자(P3). 먼저 지워져 없으면 404 */
 export async function removeWishlist(requester: Requester, id: string): Promise<void> {
   await requireWriteAllowance(requester)
-  requireOwnerOrAdmin(requester, await loadExisting(requester, id, findWishlistOwnership))
+  const ownership = await loadExisting(requester, id, findWishlistOwnership)
+  requireOwnerOrAdmin(requester, ownership)
   if (!(await deleteWishlist(id))) throw new AppError('NOT_FOUND')
+  await purgeReleasedUploads(ownership.userId)
 }
