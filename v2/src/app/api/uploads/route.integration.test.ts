@@ -43,11 +43,27 @@ const reachable = await canConnect(testDbTarget())
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
-/** PNG 로 시작하는 `size` 바이트 */
-function pngOf(size = PNG_SIGNATURE.length): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(size)
-  bytes.set(PNG_SIGNATURE)
-  return bytes
+/** PNG 조각 하나 — 길이 · 종류 · 데이터 · CRC(검사하지 않으므로 0) */
+function pngChunk(type: string, data: Uint8Array): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  return Buffer.concat([length, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)])
+}
+
+/** 화소 데이터를 뺀 크기 — 시그니처 8 + IHDR 25 + IDAT 12 + IEND 12 */
+const PNG_OVERHEAD = 57
+
+/** 구조가 맞는 `size` 바이트 PNG. `extra` 조각은 크기에 더해진다 */
+function pngOf(size = 100, ...extra: Buffer[]): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(
+    Buffer.concat([
+      Buffer.from(PNG_SIGNATURE),
+      pngChunk('IHDR', new Uint8Array(13)),
+      ...extra,
+      pngChunk('IDAT', new Uint8Array(size - PNG_OVERHEAD)),
+      pngChunk('IEND', new Uint8Array()),
+    ]),
+  )
 }
 
 describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 미기동이면 skip)', () => {
@@ -93,14 +109,14 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
   })
 
   it('정상 — 201, 저장소에 올린 키와 기록이 같고 응답은 그 공개 주소', async () => {
-    const response = await post(pngOf(20))
+    const response = await post(pngOf(100))
 
     expect(response.status).toBe(201)
     const [record] = await db.imageUpload.findMany()
     expect(record).toMatchObject({
       userId,
       contentType: 'image/png',
-      byteSize: 20,
+      byteSize: 100,
       releasedAt: null,
     })
     // 환경 폴더 + 짐작할 수 없는 UUID v4 + 판정한 형식의 확장자(I7)
@@ -111,7 +127,16 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
 
     expect(storage.put).toHaveBeenCalledOnce()
     const [key, bytes, contentType] = storage.put.mock.calls[0] ?? []
-    expect([key, bytes?.byteLength, contentType]).toEqual([record?.key, 20, 'image/png'])
+    expect([key, bytes?.byteLength, contentType]).toEqual([record?.key, 100, 'image/png'])
+  })
+
+  it('촬영 위치 등 부가 정보를 지운 파일을 올리고, 지운 뒤의 크기를 기록한다 (I18)', async () => {
+    const exif = pngChunk('eXIf', Buffer.from('GPS 37.5,127.0'))
+    expect((await post(pngOf(100, exif))).status).toBe(201)
+
+    const uploaded = Buffer.from(storage.put.mock.calls[0]?.[1] ?? [])
+    expect(uploaded.equals(Buffer.from(pngOf(100)))).toBe(true)
+    expect((await db.imageUpload.findFirst())?.byteSize).toBe(100)
   })
 
   it('기록을 먼저 만들고 올린다 — 올리는 중에 끊겨도 파일을 찾을 수 있다 (I9)', async () => {
@@ -160,6 +185,7 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
       ['객체의 기본 속성 이름', pngOf(), 'constructor', 'invalid_content_type'],
       ['PNG 라고 한 SVG', '<svg/>', 'image/png', 'invalid_image'],
       ['JPEG 라고 한 PNG', pngOf(), 'image/jpeg', 'invalid_image'],
+      ['중간에 잘린 PNG', pngOf().subarray(0, 60), 'image/png', 'invalid_image'],
       ['빈 본문', null, 'image/png', 'invalid_image'],
       ['4MB + 1바이트', pngOf(MAX_IMAGE_BYTES + 1), 'image/png', 'too_big'],
     ])('%s', async (_name, body, contentType, code) => {
@@ -192,11 +218,11 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
 
   describe('사용자 합계 200MB (I3·I10)', () => {
     it('딱 맞으면 받고, 1바이트라도 넘으면 422 — 올리지 않는다', async () => {
-      await addRecord(MAX_IMAGE_BYTES_PER_USER - 20)
+      await addRecord(MAX_IMAGE_BYTES_PER_USER - 100)
 
-      expect((await post(pngOf(21))).status).toBe(422)
+      expect((await post(pngOf(101))).status).toBe(422)
       expect(storage.put).not.toHaveBeenCalled()
-      expect((await post(pngOf(20))).status).toBe(201)
+      expect((await post(pngOf(100))).status).toBe(201)
     })
 
     it('지우기로 한 파일은 먼저 지워 자리를 만들고, 지우지 못했으면 계속 센다', async () => {
@@ -214,8 +240,8 @@ describe.skipIf(!reachable)('POST /api/uploads — 통합 (로컬 테스트 DB, 
     })
 
     it('동시에 올려도 합계를 넘지 못한다', async () => {
-      await addRecord(MAX_IMAGE_BYTES_PER_USER - 20)
-      const statuses = (await Promise.all(Array.from({ length: 8 }, () => post(pngOf(10))))).map(
+      await addRecord(MAX_IMAGE_BYTES_PER_USER - 200)
+      const statuses = (await Promise.all(Array.from({ length: 8 }, () => post(pngOf(100))))).map(
         (response) => response.status,
       )
       expect(statuses.filter((status) => status === 201)).toHaveLength(2)

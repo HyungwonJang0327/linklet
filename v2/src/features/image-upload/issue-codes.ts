@@ -3,7 +3,7 @@
 export const UPLOAD_ISSUE_CODE = {
   /** `Content-Type` 이 받는 형식(JPEG·PNG·WebP)이 아님 */
   invalidContentType: 'invalid_content_type',
-  /** 내용이 받는 형식이 아니거나 `Content-Type` 과 다름. 빈 본문 포함 */
+  /** 내용이 받는 형식이 아니거나 `Content-Type` 과 다름, 또는 깨진 파일. 빈 본문 포함 */
   invalidImage: 'invalid_image',
   tooBig: 'too_big',
   /** 본문을 끝까지 받지 못함 */

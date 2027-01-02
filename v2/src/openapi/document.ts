@@ -193,7 +193,7 @@ const paths: ZodOpenApiObject['paths'] = {
       description:
         '본문이 곧 파일이다(`multipart/form-data` 아님). JPEG·PNG·WebP, 최대 4MB(F20).\n\n' +
         '순서: 로그인 → 사용자별 빈도 제한(60 초 20 회) → 형식·크기 검사 → 사용자 합계(200MB) → 저장. ' +
-        '올리기 전에 이미지를 canvas 로 다시 그려 사진의 위치 정보를 지운다 — 서버는 지우지 않는다.',
+        '촬영 위치 등 사진의 부가 정보는 서버가 지운다. 회전 정보도 지워지므로 화면이 canvas 로 방향을 적용해 다시 그려 보낸다.',
       tags: ['upload'],
       ...loginRequired,
       requestBody: {
@@ -210,7 +210,7 @@ const paths: ZodOpenApiObject['paths'] = {
         ...errorResponses(
           {
             VALIDATION_FAILED:
-              '`details[].code` — `invalid_content_type`(받지 않는 `Content-Type`), `invalid_image`(내용이 그 형식이 아님), `too_big`(4MB 초과), `unreadable_body`(끝까지 받지 못함)',
+              '`details[].code` — `invalid_content_type`(받지 않는 `Content-Type`), `invalid_image`(내용이 그 형식이 아니거나 깨짐), `too_big`(4MB 초과), `unreadable_body`(끝까지 받지 못함)',
             UNAUTHENTICATED: '로그인 필요',
             LIMIT_REACHED: '올린 파일의 합계가 200MB 를 넘음',
             RATE_LIMITED: '사용자별 빈도 제한 초과',

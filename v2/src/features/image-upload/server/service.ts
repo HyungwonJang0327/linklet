@@ -16,6 +16,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_USER } from '../limits'
 import { cleanUpUploads, purgeReleasedUploads } from './cleanup'
 import { readBodyWithin } from './read-body'
 import { markUploadReleased, reserveUpload } from './repository'
+import { stripMetadata } from './strip-metadata'
 
 // 이미지 업로드 서비스 — 결정: decisions/image-upload.md.
 
@@ -53,11 +54,13 @@ async function readImage({ contentType, body }: UploadRequest) {
   }
   if (bytes === null) throw invalid(UPLOAD_ISSUE_CODE.tooBig)
   if (detectImageType(bytes) !== declaredType) throw invalid(UPLOAD_ISSUE_CODE.invalidImage)
-  return { bytes, type: declaredType }
+  const stripped = stripMetadata(bytes, declaredType)
+  if (stripped === null) throw invalid(UPLOAD_ISSUE_CODE.invalidImage)
+  return { bytes: stripped, type: declaredType }
 }
 
 /**
- * 이미지를 저장하고 공개 주소를 돌려준다(F20). 본문은 로그인·빈도 확인을 통과한 뒤에 읽는다.
+ * 이미지를 저장하고 공개 주소를 돌려준다(F20). 사진의 부가 정보(촬영 위치 등)는 지우고 저장한다(I18). 본문은 로그인·빈도 확인을 통과한 뒤에 읽는다.
  * 비로그인 → 401 · 빈도 초과 → 429 · 형식·크기 → 400(`UPLOAD_ISSUE_CODE`) · 사용자 합계 초과 → 422 `LIMIT_REACHED` · 저장소 실패 → 502
  */
 export async function uploadImage(
