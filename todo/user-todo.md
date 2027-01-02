@@ -19,7 +19,7 @@
 - [ ] (F13 TanStack Query 도입 때) 기능 훅은 `shared/lib/fetch-client` 의 `apiFetch` 로만 요청하고 query 함수의 `signal` 을 넘긴다. 기본 `retry` 는 `isRetryableClientError(error.code)` 로(코드 표 + `NETWORK` ✓·`UNKNOWN` ✗), 에러 문구는 `errorMessageKey(error.code)`, 429 의 `retryAfterSeconds` 는 있으면 안내에 쓴다 — `ApiClientError` 가 아닌 값(취소 등)은 그대로 둔다 (decisions/fetch-client.md, 2026-12-13)
 - [ ] (F19 미리보기 훅) 링크 미리보기 요청은 **재시도를 끈다**(`retry: false`) — TanStack Query 기본 3회 재시도가 `UPSTREAM_FAILED`·`RATE_LIMITED` 에 붙으면 같은 쇼핑몰에 반복 요청(기존 결함 14)이 클라이언트에서 다시 생기고, 실패 요청도 빈도 한도(사용자당 60초 20회, R1)를 세서 한도를 3배로 쓴다(리뷰 2026-12-13 Info)
 - [ ] (F19 미리보기 화면) `VALIDATION_FAILED` + `not_allowed` 문구는 "입력이 틀렸다"로 읽히지 않게 — 사용자가 공개 주소를 넣었어도 쇼핑몰이 비표준 포트·다른 스킴으로 리다이렉트하면 같은 코드다(link-preview L5, 리뷰 2026-12-13 Info). 예: "이 주소는 미리보기를 가져올 수 없어요. 직접 입력해 주세요"
-- [ ] Cloudflare 계정·R2 버킷 생성, 키 발급 (F20 이미지 업로드 이식 전)
+- [x] Cloudflare 계정·R2 버킷 생성, 키 발급 (2027-01-02 — 개발용 `linklet-dev`, 키는 그 버킷 전용, `v2/.env.local` 입력 완료는 사용자 확인)
 - [x] Sentry 프로젝트 생성, DSN 발급 (2026-11-23 — 수동 생성, Error Monitoring 만, 리포 연결 안 함, DSN 은 `v2/.env.local`)
 - [ ] Sentry 소스맵 업로드 — org·project 슬러그 확인 + Auth Token 발급(scope: project:releases, org:read) → Vercel 운영 env `SENTRY_AUTH_TOKEN` (첫 배포 때. 로컬 `.env.local` 에는 넣지 않는다 — 빌드마다 업로드된다). 그때 GitHub 리포 연결도 함께(의심 커밋)
 - [x] Google OAuth 클라이언트에 v2 로컬·운영 리디렉션 URI 추가 (2026-11-23 — 기존 클라이언트 재사용. Better Auth 콜백 `/api/auth/callback/google` 이 기존 NextAuth 와 같은 경로라 추가 등록 없음. `v2/.env.local` 에 GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET 복사, BETTER_AUTH_SECRET 새로 생성)
@@ -35,13 +35,14 @@
 - [ ] F14·F15 생성 3분 흐름(시안 `create-flow.html`) — 제출 중 중복 실행 막기, 미리보기 실패해도 이름만으로 담기
 - [ ] F16 카테고리 값 → 사전 키 매핑 한 곳(함정 11)
 - [ ] F17 편집·삭제(Dialog — 포커스 가두기·Esc·포커스 복귀) · F19 아이템 추가 · F21 수정·삭제·받음 표시·일괄 삭제(연타 방지·낙관적 업데이트 여부) · F22 순서 변경(드래그 + 키보드)
-- [ ] F20 이미지 업로드 화면 — 메인의 `decisions/image-upload.md` 뒤
+- [ ] F20 이미지 업로드 화면 — 업로드 API(migrator-todo F20-4) 뒤. 올리기 전에 canvas 로 다시 그려 4MB 이하로 줄이고 사진의 위치 정보를 지운다(`decisions/image-upload.md`)
 - [ ] (F21 화면) 일괄 삭제의 `409 CONFLICT` — `errors.CONFLICT` 문구로 새로고침 유도, 새로고침 뒤에도 다시 409 면 문의 안내(문의 기능 F30 전에는 문구만). 어떤 아이템이 문제인지는 응답에 없다 — 남의 것인지 드러내지 않기 위해(decisions/wishlist.md W16·W20)
 
 ## 첫 배포 시점
 
 - [ ] v2용 Neon DB 준비 (기존 프로젝트의 새 브랜치 또는 새 프로젝트) — 무료 한도 확인
 - [ ] Vercel 프리뷰 프로젝트(`v2/` 루트) 여부 결정·생성, Node 24 설정, 환경변수 등록
+- [ ] 운영용 R2 버킷(`linklet-prod`)·전용 키·공개 도메인 — `r2.dev` 는 개발용이라 운영에는 Cloudflare 에 등록한 도메인이 필요하다
 - [ ] Vercel WAF 레이트 리밋 규칙 1개 (`/api/link-previews`) — 조건 `Request Path Equals`, 키 IP, 수치는 코드 측(사용자별 60 초 20 회)보다 느슨하게 (link-preview R7)
 - [ ] 첫 배포 직후 로그에 `Rate limiting could not determine a client IP` 경고가 없는지 확인 — 있으면 메인에게 알린다(Better Auth IP 헤더 설정 조정, link-preview R8)
 - [ ] 운영 DB 마이그레이션에 `20261212093940_add_rate_limits`(`rate_limits`)·`20261212094450_add_request_rate_limits`(`request_rate_limits` — 없으면 `/api/link-previews` 가 500) 포함 확인 — 없으면 운영에서 `/api/auth/*` 요청이 빈도 제한 조회에서 실패한다. 적용은 사용자가 직접(`prisma migrate deploy`)
