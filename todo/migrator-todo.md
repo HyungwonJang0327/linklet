@@ -157,8 +157,8 @@ API 하나마다 **스키마·DTO → 저장소·서비스 → Route Handler + �
 - [x] (2027-01-01 완료 `cf45377`) (2027-01-01 보안 검토 L-2 — 추천대로 결정, 공유 페이지 F24 전) 저장하는 제목·설명·사이트명이 보이지 않는 문자·글자 방향 제어 문자를 받는다(확인함 — `U+200B` 하나뿐인 제목도 통과). 미리보기의 문자 목록(link-preview P14)을 `shared/lib` 로 옮겨 같이 쓴다. 후보: 지우고 저장 / 400 으로 거부(W21 방식)
 - [x] (2027-01-01 완료 `80b59a8`) (2027-01-01 보안 검토 참고 1) `updateItem` 조건에도 `wishlistId` 를 넣는다(`deleteItem` 과 같게) + 수정·삭제에 어긋난 `wishlistId` 테스트. 지금은 아이템을 옮기는 기능이 없어 악용할 수 없다
 - [x] (2027-01-02) F20 결정 — `decisions/image-upload.md` I1~I11
-- [ ] F20-1 파일 형식 검사 — `features/image-upload` 순수 모듈(I1·I4·I5)
-- [ ] F20-2 업로드 기록 테이블 — `image_uploads` + `wishlist_items.imageUploadId` 마이그레이션(I8·I11)
+- [x] (2027-01-02 `5158953`) F20-1 파일 형식 검사 — `features/image-upload` 순수 모듈(I1·I4·I5)
+- [x] (2027-01-02 `eb511f0`) F20-2 업로드 기록 테이블 — `image_uploads` + `wishlist_items.imageUploadId` 마이그레이션(I8·I11)
 - [ ] F20-3 저장소 연결 — `@aws-sdk/client-s3` 기록(dependencies.md)·설치, `server/storage.ts`(올리기·지우기·공개 주소, 키 I7), `R2_*` 필수화·`VERCEL_ENV` env 스키마, 가짜 저장소로 테스트
 - [ ] F20-4 업로드 API — 본문 크기 제한 읽기(`parseBody` 주석의 presigned 문장도 고친다), 로그인 → 빈도 제한 → 검사 → 한도(I10) → 저장, 명세서(I1·I6·I9)
 - [ ] F20-5 아이템 연결 — 저장·수정 때 우리 주소면 본인 업로드인지 확인하고 연결, 삭제·교체·위시리스트 삭제 때 파일 정리, 하루 지난 미저장 파일 정리(I3·I9)
