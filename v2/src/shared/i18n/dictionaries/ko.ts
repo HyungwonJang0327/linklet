@@ -50,6 +50,14 @@ export const ko = {
     signIn: '로그인',
     signOut: '로그아웃',
   },
+  // F20 이미지 업로드 실패 — 코드 → 키는 features/image-upload/i18n-keys.ts. 4MB 는 MAX_IMAGE_BYTES 와 같아야 한다
+  imageUpload: {
+    unsupportedType: 'JPG, PNG, WebP 이미지만 올릴 수 있어요',
+    tooBig: '이미지가 너무 커요. 4MB 이하로 올려 주세요',
+    interrupted: '업로드가 중간에 끊겼어요. 다시 시도해 주세요',
+    storageFull: '이미지를 저장할 공간이 부족해요. 쓰지 않는 이미지를 지운 뒤 다시 시도해 주세요',
+    saveFailed: '이미지를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요',
+  },
   // 랜딩 OG 메타 — INTENT.md 한 줄 설명 기반
   // F09 라우트 보호 — [locale]/unauthorized.tsx(401, Google 버튼은 login.google)·forbidden.tsx(403, 홈 링크는 notFound.home 재사용)
   unauthorized: {

@@ -1,7 +1,6 @@
 // features/image-upload 공개 API — 다른 기능·app 은 '@/features/image-upload' 로만 import 한다(ESLint FEATURE_BOUNDARY).
-// uploadImage 는 server-only 라 이 index 를 **클라이언트 컴포넌트에서 import 하지 않는다**(빌드 에러로 막힌다).
-// 이 기능 안의 클라이언트 코드(components·hooks)는 './limits'·'./image-type' 을 직접 import 한다.
-export { uploadImage } from './server/service'
+// 클라이언트 컴포넌트가 값으로 import 해도 되는 것만 둔다. 서비스는 '@/features/image-upload/server' 에 있다(server-only).
 export { type UploadedImageDto, uploadedImageDtoSchema } from './dto'
+export { uploadErrorMessageKey } from './i18n-keys'
 export { IMAGE_EXTENSIONS, type ImageType } from './image-type'
 export { MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_USER } from './limits'

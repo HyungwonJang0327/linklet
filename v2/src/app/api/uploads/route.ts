@@ -1,5 +1,5 @@
 import { getRequester } from '@/features/auth'
-import { uploadImage } from '@/features/image-upload'
+import { uploadImage } from '@/features/image-upload/server'
 import { createHandler } from '@/server/api-handler'
 import { ok } from '@/shared/lib/api-response'
 

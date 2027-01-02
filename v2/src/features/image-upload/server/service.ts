@@ -11,6 +11,7 @@ import type { RateLimitRule } from '@/shared/lib/rate-limit'
 
 import type { UploadedImageDto } from '../dto'
 import { detectImageType, IMAGE_EXTENSIONS, type ImageType } from '../image-type'
+import { UPLOAD_ISSUE_CODE, type UploadIssueCode } from '../issue-codes'
 import { MAX_IMAGE_BYTES, MAX_IMAGE_BYTES_PER_USER } from '../limits'
 import { readBodyWithin } from './read-body'
 import { deleteUploadRecord, markUploadReleased, reserveUpload } from './repository'
@@ -23,24 +24,12 @@ export const UPLOAD_RATE_LIMIT: RateLimitRule = { max: 20, windowSeconds: 60 }
 /** 내부 사용자 ID 로만 센다 */
 export const uploadRateLimitKeyOf = (userId: string): string => `image-upload:${userId}`
 
-/** 400 의 `details[].code` — path 는 본문 전체(`''`) */
-export const UPLOAD_ISSUE_CODE = {
-  /** `Content-Type` 이 받는 형식(JPEG·PNG·WebP)이 아님 */
-  invalidContentType: 'invalid_content_type',
-  /** 내용이 받는 형식이 아니거나 `Content-Type` 과 다름. 빈 본문 포함 */
-  invalidImage: 'invalid_image',
-  tooBig: 'too_big',
-  /** 본문을 끝까지 받지 못함 */
-  unreadable: 'unreadable_body',
-} as const
-
 export type UploadRequest = {
   readonly contentType: string | null
   readonly body: ReadableStream<Uint8Array> | null
 }
 
-const invalid = (code: (typeof UPLOAD_ISSUE_CODE)[keyof typeof UPLOAD_ISSUE_CODE]) =>
-  new AppError('VALIDATION_FAILED', [{ path: '', code }])
+const invalid = (code: UploadIssueCode) => new AppError('VALIDATION_FAILED', [{ path: '', code }])
 
 function parseImageType(header: string | null): ImageType {
   const mediaType = header?.split(';')[0]?.trim().toLowerCase() ?? ''

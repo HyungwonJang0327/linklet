@@ -48,6 +48,13 @@ export const ja = {
     signIn: 'ログイン',
     signOut: 'ログアウト',
   },
+  imageUpload: {
+    unsupportedType: 'アップロードできるのはJPG・PNG・WebP画像だけです',
+    tooBig: '画像が大きすぎます。4MB以下の画像をアップロードしてください',
+    interrupted: 'アップロードが途中で切れました。もう一度お試しください',
+    storageFull: '画像の保存容量が足りません。使っていない画像を削除してからもう一度お試しください',
+    saveFailed: '画像を保存できませんでした。しばらくしてからもう一度お試しください',
+  },
   unauthorized: {
     title: 'ログインが必要です',
     description: 'Googleアカウントでログインすると、見ていたページにそのまま戻れます',

@@ -48,6 +48,13 @@ export const en = {
     signIn: 'Sign in',
     signOut: 'Sign out',
   },
+  imageUpload: {
+    unsupportedType: 'Only JPG, PNG, and WebP images can be uploaded.',
+    tooBig: "This image is too large. Upload one that's 4MB or smaller.",
+    interrupted: 'The upload was interrupted. Please try again.',
+    storageFull: "You're out of image storage. Delete images you don't use and try again.",
+    saveFailed: "We couldn't save the image. Please try again in a moment.",
+  },
   unauthorized: {
     title: 'Please sign in',
     description: "Sign in with Google and you'll land right back where you were.",
