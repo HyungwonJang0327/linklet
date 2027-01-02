@@ -19,6 +19,7 @@
 - [ ] (F13 TanStack Query 도입 때) 기능 훅은 `shared/lib/fetch-client` 의 `apiFetch` 로만 요청하고 query 함수의 `signal` 을 넘긴다. 기본 `retry` 는 `isRetryableClientError(error.code)` 로(코드 표 + `NETWORK` ✓·`UNKNOWN` ✗), 에러 문구는 `errorMessageKey(error.code)`, 429 의 `retryAfterSeconds` 는 있으면 안내에 쓴다 — `ApiClientError` 가 아닌 값(취소 등)은 그대로 둔다 (decisions/fetch-client.md, 2026-12-13)
 - [ ] (F19 미리보기 훅) 링크 미리보기 요청은 **재시도를 끈다**(`retry: false`) — TanStack Query 기본 3회 재시도가 `UPSTREAM_FAILED`·`RATE_LIMITED` 에 붙으면 같은 쇼핑몰에 반복 요청(기존 결함 14)이 클라이언트에서 다시 생기고, 실패 요청도 빈도 한도(사용자당 60초 20회, R1)를 세서 한도를 3배로 쓴다(리뷰 2026-12-13 Info)
 - [ ] (F19 미리보기 화면) `VALIDATION_FAILED` + `not_allowed` 문구는 "입력이 틀렸다"로 읽히지 않게 — 사용자가 공개 주소를 넣었어도 쇼핑몰이 비표준 포트·다른 스킴으로 리다이렉트하면 같은 코드다(link-preview L5, 리뷰 2026-12-13 Info). 예: "이 주소는 미리보기를 가져올 수 없어요. 직접 입력해 주세요"
+- [ ] `cd v2 && pnpm storage:check` 로 R2 실제 연결 확인 (F20 — 작은 파일을 올리고 읽고 지운다. 값은 출력하지 않는다)
 - [x] Cloudflare 계정·R2 버킷 생성, 키 발급 (2027-01-02 — 개발용 `linklet-dev`, 키는 그 버킷 전용, `v2/.env.local` 입력 완료는 사용자 확인)
 - [x] Sentry 프로젝트 생성, DSN 발급 (2026-11-23 — 수동 생성, Error Monitoring 만, 리포 연결 안 함, DSN 은 `v2/.env.local`)
 - [ ] Sentry 소스맵 업로드 — org·project 슬러그 확인 + Auth Token 발급(scope: project:releases, org:read) → Vercel 운영 env `SENTRY_AUTH_TOKEN` (첫 배포 때. 로컬 `.env.local` 에는 넣지 않는다 — 빌드마다 업로드된다). 그때 GitHub 리포 연결도 함께(의심 커밋)

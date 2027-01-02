@@ -159,6 +159,6 @@ API 하나마다 **스키마·DTO → 저장소·서비스 → Route Handler + �
 - [x] (2027-01-02) F20 결정 — `decisions/image-upload.md` I1~I11
 - [x] (2027-01-02 `5158953`) F20-1 파일 형식 검사 — `features/image-upload` 순수 모듈(I1·I4·I5)
 - [x] (2027-01-02 `eb511f0`) F20-2 업로드 기록 테이블 — `image_uploads` + `wishlist_items.imageUploadId` 마이그레이션(I8·I11)
-- [ ] F20-3 저장소 연결 — `@aws-sdk/client-s3` 기록(dependencies.md)·설치, `server/storage.ts`(올리기·지우기·공개 주소, 키 I7), `R2_*` 필수화·`VERCEL_ENV` env 스키마, 가짜 저장소로 테스트
+- [x] (2027-01-02 `7ee45e8` — `R2_*` 는 배포된 앱에서만 필수로(CI·E2E 는 저장소 없이 부팅), 확인 명령 `d6ca66c`) F20-3 저장소 연결 — `@aws-sdk/client-s3` 기록(dependencies.md)·설치, `server/storage.ts`(올리기·지우기·공개 주소, 키 I7), `R2_*` 필수화·`VERCEL_ENV` env 스키마, 가짜 저장소로 테스트
 - [ ] F20-4 업로드 API — 본문 크기 제한 읽기(`parseBody` 주석의 presigned 문장도 고친다), 로그인 → 빈도 제한 → 검사 → 한도(I10) → 저장, 명세서(I1·I6·I9)
 - [ ] F20-5 아이템 연결 — 저장·수정 때 우리 주소면 본인 업로드인지 확인하고 연결, 삭제·교체·위시리스트 삭제 때 파일 정리, 하루 지난 미저장 파일 정리(I3·I9)
