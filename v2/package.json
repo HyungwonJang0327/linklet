@@ -26,6 +26,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "node scripts/db-migrate.mts",
     "db:seed": "prisma db seed",
+    "storage:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-storage.mts",
     "baseline:up": "bash e2e/baseline/run-baseline.sh",
     "baseline:seed": "bash e2e/baseline/seed-baseline.sh",
     "baseline:down": "bash e2e/baseline/stop-baseline.sh"
