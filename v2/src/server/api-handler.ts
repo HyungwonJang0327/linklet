@@ -96,7 +96,7 @@ export const BODY_ISSUE_CODE = {
 /**
  * JSON body → 스키마. Content-Type 이 JSON 이 아니거나 JSON 파싱이 실패해도 **400 VALIDATION_FAILED** 다
  * (클라이언트 입력 문제이므로 415·500 이 아닌 검증 실패로 한 종류에 모은다. 프론트는 details.code 로 구분).
- * body 크기 상한은 두지 않는다 — Next·Vercel 기본(서버리스 요청 본문 4.5MB)을 따른다. 큰 업로드는 F20 에서 R2 presigned URL 로.
+ * body 크기 상한은 두지 않는다 — Next·Vercel 기본(서버리스 요청 본문 4.5MB)을 따른다. 파일 업로드는 이 함수를 쓰지 않고 4MB 까지 직접 센다(features/image-upload).
  */
 export async function parseBody<T extends Schema>(
   request: NextRequest,

@@ -20,6 +20,8 @@ FEATURES F20. 저장소는 Cloudflare R2(`tech-stack.md`). 권한은 `authorizat
 | I10 | 한도 검사 | `users` 행을 잠근 뒤 바이트 합계를 세고 같은 트랜잭션에서 행을 만든다(wishlist W9 와 같은 방식). 초과는 `422 LIMIT_REACHED` |
 | I11 | 사용자 삭제 | 기록의 사용자만 `null` 이 되고 행은 남는다. 같이 지우면 키를 잃어 R2 의 파일을 찾을 수 없다 |
 | I12 | R2 설정 | `R2_*` 다섯 개는 전부 있거나 전부 없어야 한다(일부만 있으면 부팅 실패). 배포된 앱에서는 필수, CI·E2E 는 없이 부팅하고 저장소를 쓰는 요청만 실패한다. 실제 연결은 `pnpm storage:check` 로 사람이 확인한다 |
+| I13 | 업로드 빈도 | 사용자당 60초 20회(링크 미리보기 R1 과 같은 값). 로그인 확인 바로 뒤, **본문을 읽기 전에** 센다. 거절된 파일도 1회 |
+| I14 | 응답 | `POST /api/uploads` → `201` + `{ data: { url } }`, `Location` 은 그 공개 주소(따로 조회하는 API 가 없다). 형식·크기 오류는 400 `details[].code` 로 구분(`invalid_content_type`·`invalid_image`·`too_big`·`unreadable_body`), 저장소 실패는 `502 UPSTREAM_FAILED` |
 
 ## 이유
 
@@ -50,3 +52,4 @@ FEATURES F20. 저장소는 Cloudflare R2(`tech-stack.md`). 권한은 `authorizat
 ## 갱신 이력
 
 - 2027-01-02 최초 결정 (사용자: I1~I4 추천안). `linklet-dev` 버킷·전용 키 준비됨
+- 2027-01-02 I12(R2 설정)·I13(빈도)·I14(응답) 추가 — 구현하며 정한 값

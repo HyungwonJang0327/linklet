@@ -184,6 +184,140 @@
         }
       }
     },
+    "/api/uploads": {
+      "post": {
+        "operationId": "uploadImage",
+        "summary": "이미지 업로드",
+        "description": "본문이 곧 파일이다(`multipart/form-data` 아님). JPEG·PNG·WebP, 최대 4MB(F20).\n\n순서: 로그인 → 사용자별 빈도 제한(60 초 20 회) → 형식·크기 검사 → 사용자 합계(200MB) → 저장. 올리기 전에 이미지를 canvas 로 다시 그려 사진의 위치 정보를 지운다 — 서버는 지우지 않는다.",
+        "tags": [
+          "upload"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/webp": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "올린 이미지",
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "올린 이미지의 공개 주소",
+                "schema": {
+                  "type": "string",
+                  "description": "올린 이미지의 공개 주소"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UploadedImageDto"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED` — `details[].code` — `invalid_content_type`(받지 않는 `Content-Type`), `invalid_image`(내용이 그 형식이 아님), `too_big`(4MB 초과), `unreadable_body`(끝까지 받지 못함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED` — 로그인 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` — 다른 출처에서 온 쓰기 요청(`Sec-Fetch-Site` cross-site·same-site, 또는 `Origin` 이 요청 host 와 다름)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`LIMIT_REACHED` — 올린 파일의 합계가 200MB 를 넘음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED` — 사용자별 빈도 제한 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "다시 시도할 수 있을 때까지 남은 초 (1 이상의 정수)"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL` — 예상 못한 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`UPSTREAM_FAILED` — 파일 저장소에 저장하지 못함",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/wishlists": {
       "get": {
         "operationId": "listMyWishlists",
@@ -1776,6 +1910,19 @@
           "siteName",
           "price",
           "currency"
+        ],
+        "additionalProperties": false
+      },
+      "UploadedImageDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "올린 이미지의 공개 주소 — 아이템의 `imageUrl` 로 보낸다"
+          }
+        },
+        "required": [
+          "url"
         ],
         "additionalProperties": false
       },
