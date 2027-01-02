@@ -37,8 +37,13 @@
 | zod-openapi 6.0.3 (dev) | API 명세서(OpenAPI 3.1) 생성 — Zod 스키마로 `createDocument`(api-spec D1). `zod/mini` 스키마로 동작 실측(2026-12-13, README 에는 mini 언급 없음 — 내부가 `zod/v4/core`). 문서 조립 모듈·테스트에서만 import — 앱 런타임·클라이언트 번들에 없음(내부에서 classic `zod/v4` 를 import 하지만 번들 밖). 전이 의존 없음 | api-spec | ✗ | MIT | 2026-12-13 |
 | swagger-ui-dist 5.36.0 (dev) | 개발 전용 `/dev/api-docs` 의 Swagger UI 정적 파일(api-spec D4) — Route Handler 가 허용 목록의 파일(`swagger-ui.css`·`swagger-ui-bundle.js`)만 서빙, 운영 404, CDN 없음. 13.4 MB(설치 크기, 번들 아님) | api-spec | ✗ | Apache-2.0 | 2026-12-13 |
 | @aws-sdk/client-s3 ^3.1200.0 | Cloudflare R2 올리기·지우기(F20) — S3 호환 API. `server/r2-storage.ts` 에서만 import. R2 지원 표에 없는 기본 체크섬은 끈다(`WHEN_REQUIRED`). 설치 4.1 MB, lockfile 패키지 25개 추가. 대안 `aws4fetch`(65 KB)는 2024-08 이후 릴리스가 없어 기준 2 미달 — 레지스트리 확인 2027-01-02 | tech-stack, image-upload | ✗ (server-only) | Apache-2.0 | 2027-01-02 |
+| @tanstack/react-query ^5.109.0 | 서버 상태(F13~) — 기능 훅에서만 쓰고 요청은 `shared/lib/fetch-client` 로 한다. 전이 의존 @tanstack/query-core | tech-stack, architecture A2 | 10.6KB gzip (Provider·query·infinite·mutation) | MIT | 2027-01-02 |
+| @radix-ui/react-dialog 1.3.x | 모달(F17) — `shared/ui` Dialog 하나로 감싸 쓴다. 포커스 가두기·Esc·포커스 복귀 | CLAUDE.md §4-3 | 20.1KB gzip | MIT | 결정 2027-01-02, 설치는 F17 |
+| @dnd-kit/core 6.3.1 · @dnd-kit/sortable 10.0.0 · @dnd-kit/utilities | 아이템 순서 변경(F22) — 마우스·터치·키보드, 격자 배치. 정렬 컴포넌트 하나에서만 import 한다(교체하기 쉽게). **기준 2(6개월 내 릴리스) 예외**: 2024-12 이후 릴리스가 없지만 키보드 정렬·격자 배치가 들어 있고 대안이 더 불리하다(아래 기각). React 19 는 peer 범위상 허용, 실제 동작은 F22 에서 확인 | FEATURES F22 | 14.7KB gzip | MIT | 결정 2027-01-02, 설치는 F22 |
 
-설치 예정(해당 기능 이식 때 이 표에 추가): @tanstack/react-query(F13), @dnd-kit/*(F22). 설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12), parse5-htmlparser2-tree-adapter ^7.1.0(link-preview H5, 2026-12-12)
+화면 의존성 크기는 esbuild 번들(minify, React 제외) 측정이다(2027-01-02).
+
+설치됨: undici ^7.30.5(F11, 2026-12-12), cheerio ^1.2.0(F18, 2026-12-12), parse5-htmlparser2-tree-adapter ^7.1.0(link-preview H5, 2026-12-12)
 
 로컬 도구(패키지 아님): gitleaks 8.30.1 (brew) — pre-commit 훅. CI는 gitleaks/gitleaks-action@v3 (개인 계정 리포는 라이선스 불필요).
 
@@ -50,6 +55,9 @@
 ## 기각된 대안
 
 - **classic `zod` 그대로** (2026-11-12, 사용자: zod/mini 추천안) — 익숙한 체이닝 API지만 클라이언트 92KB gzip. **서버 classic + 공유 스키마만 mini** — API 두 벌이 섞여 리뷰 부담·실수 위험
+
+- **드래그 정렬** (2027-01-02, 사용자: A안): `@dnd-kit/react` 0.5.4 — 개발은 활발하지만 1.0 전이라 API 가 바뀔 수 있고 38.0KB. `@atlaskit/pragmatic-drag-and-drop` 4.0.2 — 6.8KB 로 가장 작지만 키보드 정렬을 직접 만들어야 한다
+- **모달** (2027-01-02): `@base-ui/react` 1.10.0 — 24.2KB, 바꿀 만한 이점이 없다
 
 - 자유 추가 — 현재 상태의 원인
 - 번들 크기 상한(숫자) 고정 — 이 규모에서는 기록·확인으로 충분
@@ -71,3 +79,4 @@
 - 2026-12-12 parse5-htmlparser2-tree-adapter ^7.1.0 추가 (link-preview H5, cheerio 전이 의존의 직접 선언)
 - 2026-12-13 parse5 7.3.0 패치 추가 (link-preview H5 보강, 사용자: 추천안 B) — 의존성 패치도 이 목록에 한 줄로 기록한다
 - 2026-12-13 zod-openapi·swagger-ui-dist (dev) 추가 — API 명세서(api-spec, 사용자: 추천대로)
+- 2027-01-02 화면 의존성 — @tanstack/react-query·@radix-ui/react-dialog·@dnd-kit 기존 버전 결정 (사용자: 추천대로, 정렬은 A안)

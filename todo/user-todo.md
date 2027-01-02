@@ -30,7 +30,7 @@
 
 서버 API 가 생길 때마다 메인이 보고에 엔드포인트·에러 코드·DTO 타입·Server Component 용 서비스 함수를 적는다. 위 "기능 이식 시점" 의 F13·F19 항목(재시도·문구·말줄임·`dangerouslySetInnerHTML` 금지)도 여기서 같이.
 
-- [ ] (화면 작업 전, 결정) 화면 의존성 — `decisions/dependencies.md` 행이 먼저 있어야 설치할 수 있다(CLAUDE.md §6). 메인이 /decide 로 표를 만든다: `@tanstack/react-query`(F13), Radix Dialog(F17 — `shared/ui` Dialog 하나), `@dnd-kit/*`(F22 — 키보드 정렬), `lucide-react`(첫 UI — 결정은 있고 설치 때 크기 기록)
+- [x] (2027-01-02 결정 — TanStack Query 는 설치함. Radix Dialog 는 F17, `@dnd-kit/*` 는 F22 때 `dependencies.md` 의 버전으로 설치) (화면 작업 전, 결정) 화면 의존성 — `decisions/dependencies.md` 행이 먼저 있어야 설치할 수 있다(CLAUDE.md §6). 메인이 /decide 로 표를 만든다: `@tanstack/react-query`(F13), Radix Dialog(F17 — `shared/ui` Dialog 하나), `@dnd-kit/*`(F22 — 키보드 정렬), `lucide-react`(첫 UI — 결정은 있고 설치 때 크기 기록)
 - [ ] (결정) 로그인 직후 위시리스트가 0개면 `/wishlists/new` 로 바로 갈지(planning 미결, designer 제안) — 로그인 뒤 이동을 `/{locale}/wishlists` 로 바꾸는 migrator-todo Phase 2 "F08 후속" 항목(컴포넌트 한 줄)과 함께
 - [ ] F13 TanStack Query 기반 — `QueryClientProvider`, `features/wishlist/hooks/query-keys.ts` 하나, 목록 화면 4상태(시안 `wishlists-states.html`, CLAUDE.md §4-4 본보기). `EmptyState` heading 레벨(migrator-todo Phase 1 "(낮음)" 항목 — `shared/ui` 라 이쪽)
 - [ ] F14·F15 생성 3분 흐름(시안 `create-flow.html`) — 제출 중 중복 실행 막기, 미리보기 실패해도 이름만으로 담기
