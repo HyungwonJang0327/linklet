@@ -131,7 +131,7 @@ export function updateItem(
     const current = locked
       ? await tx.wishlistItem.findUnique({
           where: { id, wishlistId },
-          select: { price: true, imageUploadId: true },
+          select: { price: true, imageUrl: true, imageUploadId: true },
         })
       : null
     if (current === null) return { ok: false, reason: 'not_found' }
@@ -139,12 +139,15 @@ export function updateItem(
       return { ok: false, reason: 'currency_without_price' }
     }
 
-    // 이미지를 바꾸면 이전 파일은 쓰지 않게 된다 — 새것과 이전 것을 함께 잠근다
-    const replaced = input.imageUploadId === undefined ? null : current.imageUploadId
-    await lockUploads(tx, [replaced], input.imageUploadId)
+    // 이미지를 바꾸면 이전 파일은 쓰지 않게 된다 — 새것과 이전 것을 함께 잠근다.
+    // 주소가 저장된 값과 같으면 연결을 건드리지 않는다 — 공개 주소 설정이 바뀌어 옛 주소가 외부 주소로 보여도 파일을 잃지 않게
+    const keepsImage = input.imageUrl === undefined || input.imageUrl === current.imageUrl
+    const imageUploadId = keepsImage ? current.imageUploadId : (input.imageUploadId ?? null)
+    const replaced = keepsImage ? null : current.imageUploadId
+    await lockUploads(tx, [replaced], keepsImage ? null : imageUploadId)
     const item = await tx.wishlistItem.update({
       where: { id, wishlistId },
-      data: input.price === null ? { ...input, currency: null } : input,
+      data: { ...input, imageUploadId, ...(input.price === null && { currency: null }) },
       select: ITEM_SELECT,
     })
     await releaseUnusedUploads(tx, [replaced])

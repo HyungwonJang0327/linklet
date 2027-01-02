@@ -198,6 +198,17 @@ describe.skipIf(!reachable)('아이템 이미지 연결 — 통합 (로컬 테�
       expect(await db.imageUpload.count({ where: { key, items: { some: { id } } } })).toBe(1)
     })
 
+    it('공개 주소 설정이 바뀐 뒤 옛 주소를 그대로 다시 저장해도 파일을 지우지 않는다', async () => {
+      const { key, url } = await upload('a')
+      const id = await addedId(url)
+      const oldUrl = `https://old-images.example/${key}`
+      await db.wishlistItem.update({ where: { id }, data: { imageUrl: oldUrl } })
+
+      expect((await patch(id, { title: '새 이름', imageUrl: oldUrl })).status).toBe(200)
+      expect(remove).not.toHaveBeenCalled()
+      expect(await db.imageUpload.count({ where: { items: { some: { id } } } })).toBe(1)
+    })
+
     it('아이템 삭제·일괄 삭제·위시리스트 삭제 — 그 아이템들의 파일을 지운다', async () => {
       const [a, b, c, d] = [
         await upload('a'),
