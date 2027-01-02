@@ -77,7 +77,7 @@ v2/
 | 인증 | Better Auth + Prisma 어댑터 (Google, DB 세션, admin 플러그인) | 1.7.x | 1.7.27 |
 | ORM·DB | Prisma + `@prisma/adapter-pg` / PostgreSQL (Neon Free, 로컬 Docker) | **7.10.0 고정** | — (F02) |
 | 입력 검증 | Zod | 4.x | — (F07) |
-| 서버 상태 | TanStack Query | 5.x | — (F13) |
+| 서버 상태 | TanStack Query | 5.x | 5.109.0 |
 | 스타일 | Tailwind CSS (`@theme` 토큰) | 4.x | 4.3.3 |
 | 아이콘 | lucide-react | 1.x | — (첫 UI) |
 | 이미지 저장소 | Cloudflare R2 (S3 호환 SDK) | — | — (F20) |
